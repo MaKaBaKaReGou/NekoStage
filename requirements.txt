@@ -1,0 +1,10 @@
+# NekoStage Python Dependencies (Windows / Python 3.10 - 3.12)
+
+# Core desktop shell (EdgeChromium WebView2)
+pywebview>=5.0
+
+# Optional: Free Microsoft Edge Neural TTS
+# edge-tts>=6.1.0
+
+# Optional: Packaging standalone Windows .exe
+# pyinstaller>=6.0

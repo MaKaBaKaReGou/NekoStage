@@ -1,0 +1,8 @@
+{
+  "id": "hello-nekostage",
+  "name": "示例插件 · 舞台问候与统计",
+  "version": "1.0.0",
+  "author": "NekoStage Official",
+  "description": "演示如何在 NekoStage 中注册快捷按钮、读取舞台快照与监听对话钩子（可照此模板编写自己的插件）。",
+  "entry": "index.js"
+}

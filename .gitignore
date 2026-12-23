@@ -1,0 +1,37 @@
+# Python & Virtualenv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Packaging & Build Artifacts
+build/
+dist/
+*.spec
+
+# Runtime Logs & WebView2 Cache
+.webview_cache/
+startup.log
+*.log
+
+# User Private Data (Saves, API Keys, Uploads, Bot Sessions, Shared Diary)
+data/*
+!data/plugins/
+data/plugins/*
+!data/plugins/hello-nekostage/
+
+# Local AI / TTS / ASR Model Weights
+models/**/*.onnx
+models/**/*.bin
+models/**/*.pt
+models/**/*.pth
+models/**/*.safetensors
+models/**/*.ckpt
+models/**/*.gguf
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
