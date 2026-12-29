@@ -206,8 +206,8 @@
             </svg>
           </button>
         </div>
-        <button id="btn-title-changelog" class="title-ver title-ver-btn" type="button" title="点击查看 v1.0 更新公告">
-          <span>v1.0</span>
+        <button id="btn-title-changelog" class="title-ver title-ver-btn" type="button" title="点击查看 v1.1 更新公告">
+          <span>v1.1</span>
           <span id="changelog-unread-dot" class="title-ver-dot hidden" aria-hidden="true"></span>
         </button>
       </div>
@@ -982,13 +982,31 @@
         <button class="close-btn" data-close>← 返回</button>
       </div>
       <div class="drawer-body form-stack">
-        <!-- 社区广场状态摘要栏 -->
+        <!-- 社区广场 / 我的投稿 顶栏切换 -->
         <div class="workshop-top-tabs">
-          <div class="workshop-summary-line">
-            <span>在线社区作品库</span>
-            <span id="workshop-plaza-count" class="workshop-tab-badge">0</span>
+          <div id="workshop-view-tabs" class="workshop-view-tabs" role="tablist" aria-label="创意工坊视图">
+            <button class="workshop-view-tab active" type="button" data-workshop-view="plaza" role="tab" aria-selected="true">
+              <span>社区广场</span>
+              <span id="workshop-plaza-count" class="workshop-tab-badge">0</span>
+            </button>
+            <button class="workshop-view-tab" type="button" data-workshop-view="installed" role="tab" aria-selected="false">
+              <span>我的下载</span>
+              <span id="workshop-installed-count" class="workshop-tab-badge">0</span>
+            </button>
+            <button class="workshop-view-tab" type="button" data-workshop-view="plugins" role="tab" aria-selected="false">
+              <span>插件管理</span>
+              <span id="workshop-plugins-count" class="workshop-tab-badge">0</span>
+            </button>
+            <button class="workshop-view-tab" type="button" data-workshop-view="mine" role="tab" aria-selected="false">
+              <span>我的投稿</span>
+              <span id="workshop-mine-count" class="workshop-tab-badge">0</span>
+            </button>
           </div>
-          <span id="workshop-plaza-status" class="value-pill workshop-status-pill">等待加载…</span>
+          <div class="workshop-top-right">
+            <button id="btn-workshop-update-all" class="secondary-btn workshop-mini-btn workshop-update-all-btn hidden" type="button">全部更新 (0)</button>
+            <span id="workshop-plaza-status" class="value-pill workshop-status-pill">等待加载…</span>
+            <button id="btn-workshop-top-submit" class="primary-btn workshop-mini-btn" type="button">+ 投稿作品</button>
+          </div>
         </div>
 
         <!-- 社区广场主体（GitHub 公共仓库 + 国内镜像自动容灾） -->
@@ -1056,13 +1074,112 @@
           <div class="settings-section workshop-submit-banner">
             <div class="workshop-submit-info">
               <h4>投稿与社区共建 · 一起丰富 NekoStage 生态</h4>
-              <p>欢迎分享原创角色卡（PNG / JSON）、酒馆世界书、破甲预设、氛围场景背景与 JS 扩展插件。官方审核合并后，所有用户刷新广场即可一键下载。</p>
+              <p>无需 GitHub 账号或代理，客户端内一键直传原创角色卡（PNG / JSON）、酒馆世界书、破甲预设、场景背景与 JS 扩展插件。审核合并后全网刷新即可下载。</p>
             </div>
             <div class="workshop-submit-actions">
-              <button id="btn-workshop-submit-github" class="primary-btn" type="button">GitHub 投稿 (Issue / PR)</button>
+              <button id="btn-workshop-open-submit" class="primary-btn" type="button">一键投稿作品</button>
+              <button id="btn-workshop-submit-github" class="secondary-btn" type="button">GitHub 投稿 (Issue / PR)</button>
               <button id="btn-workshop-copy-qqgroup" class="secondary-btn" type="button">复制交流群 790619623</button>
               <button id="btn-workshop-open-tpl-dir" class="secondary-btn" type="button">打开仓库模板目录</button>
             </div>
+          </div>
+        </div>
+
+        <!-- 我的下载面板（集中查看全部已导入工坊内容、更新与卸载） -->
+        <div id="workshop-pane-installed" class="workshop-pane hidden">
+          <div class="settings-section workshop-installed-toolbar">
+            <div class="workshop-installed-toolbar-info">
+              <h3 class="section-title" style="margin-bottom: 4px;">我的下载 · 已导入工坊内容</h3>
+              <p id="workshop-installed-summary" class="hint-text" style="margin: 0;">共 0 项已导入内容</p>
+            </div>
+            <div class="workshop-installed-toolbar-actions">
+              <button id="btn-workshop-installed-update-all" class="secondary-btn workshop-mini-btn workshop-update-all-btn hidden" type="button">全部更新 (0)</button>
+              <button id="btn-workshop-installed-go-plaza" class="primary-btn workshop-mini-btn" type="button">去广场发现更多</button>
+            </div>
+          </div>
+
+          <div class="workshop-filter-bar">
+            <div id="workshop-installed-cat-pills" class="workshop-cat-pills" role="group" aria-label="筛选已下载分类">
+              <button class="workshop-cat-pill active" type="button" data-installed-cat="all">全部</button>
+              <button class="workshop-cat-pill" type="button" data-installed-cat="character">角色卡</button>
+              <button class="workshop-cat-pill" type="button" data-installed-cat="worldbook">酒馆世界书</button>
+              <button class="workshop-cat-pill" type="button" data-installed-cat="jailbreak">破甲预设</button>
+              <button class="workshop-cat-pill" type="button" data-installed-cat="background">场景背景</button>
+              <button class="workshop-cat-pill" type="button" data-installed-cat="plugin">扩展插件</button>
+            </div>
+          </div>
+
+          <div id="workshop-installed-list" class="workshop-installed-list"></div>
+
+          <div id="workshop-installed-empty" class="workshop-plaza-empty hidden">
+            <div class="workshop-empty-icon">✦</div>
+            <h4>还没有从创意工坊下载作品</h4>
+            <p>前往「社区广场」一键下载角色卡、世界书、破甲预设、场景背景或扩展插件，所有已装内容都会集中显示在这里方便管理、更新与移除。</p>
+          </div>
+        </div>
+
+        <!-- 本地插件管理中心（与系统设置内的插件卡双向实时同步） -->
+        <div id="workshop-pane-plugins" class="workshop-pane hidden">
+          <div class="settings-section workshop-plugins-toolbar">
+            <div class="workshop-plugins-toolbar-info">
+              <div class="workshop-plugins-head-line">
+                <h3 class="section-title" style="margin-bottom: 0;">本地插件管理中心</h3>
+                <span id="workshop-plugins-status-pill" class="value-pill workshop-status-pill">0/0 个已启用</span>
+              </div>
+              <p id="workshop-plugins-dir-hint" class="hint-text" style="margin: 6px 0 0;">插件目录：<code>data/plugins/</code>（支持文件夹插件与单文件 <code>.js</code>，修改脚本后点热重载立即生效）</p>
+            </div>
+            <div class="workshop-plugins-toolbar-actions">
+              <button id="btn-workshop-plugins-reload" class="primary-btn workshop-mini-btn" type="button">↻ 重新扫描并热重载</button>
+              <button id="btn-workshop-plugins-sample" class="secondary-btn workshop-mini-btn" type="button">+ 生成示例插件</button>
+              <button id="btn-workshop-plugins-open-dir" class="secondary-btn workshop-mini-btn" type="button">打开插件目录</button>
+              <button id="btn-workshop-plugins-submit" class="secondary-btn workshop-mini-btn" type="button">+ 投稿插件</button>
+            </div>
+          </div>
+
+          <div id="workshop-plugins-list" class="workshop-plugins-list"></div>
+
+          <div id="workshop-plugins-empty" class="workshop-plaza-empty hidden">
+            <div class="workshop-empty-icon">◈</div>
+            <h4>暂未安装本地插件</h4>
+            <p>可以从「社区广场」下载扩展插件、点上方「+ 生成示例插件」查看开发模板，或把脚本直接放进 <code>data/plugins/</code> 后重新扫描。</p>
+          </div>
+        </div>
+
+        <!-- 我的投稿面板（追踪审核状态、保存编辑密钥、随时发布新版本） -->
+        <div id="workshop-pane-mine" class="workshop-pane hidden">
+          <div class="settings-section workshop-mine-toolbar">
+            <div class="workshop-mine-toolbar-info">
+              <h3 class="section-title" style="margin-bottom: 4px;">我的投稿与版本管理</h3>
+              <p class="hint-text" style="margin: 0;">每次投稿会自动在本机生成并保存唯一编辑密钥（服务器仅存 SHA-256 哈希）。随时可在此发布新版本，换电脑后也可凭密钥认领恢复管理权限。</p>
+            </div>
+            <div class="workshop-mine-toolbar-actions">
+              <button id="btn-workshop-claim-toggle" class="secondary-btn workshop-mini-btn" type="button">+ 认领 / 导入密钥</button>
+              <button id="btn-workshop-mine-new" class="primary-btn workshop-mini-btn" type="button">+ 投稿新作品</button>
+            </div>
+          </div>
+
+          <div id="workshop-claim-panel" class="settings-section workshop-claim-panel hidden">
+            <h4 class="workshop-claim-title">认领已有作品的更新权限</h4>
+            <div class="workshop-claim-grid">
+              <div class="field">
+                <label for="input-workshop-claim-id">作品 ID（也可直接把复制的整段密钥粘贴进下方输入框）</label>
+                <input id="input-workshop-claim-id" type="text" placeholder="例如：char-my-oc" />
+              </div>
+              <div class="field">
+                <label for="input-workshop-claim-key">编辑密钥</label>
+                <input id="input-workshop-claim-key" type="text" placeholder="粘贴 48 位编辑密钥，或 id:... / editKey:..." />
+              </div>
+              <button id="btn-workshop-claim-save" class="primary-btn workshop-mini-btn" type="button">导入并认领</button>
+            </div>
+            <p class="hint-text" style="margin: 6px 0 0;">认领后即可在下方列表里直接点击「发布新版本」提交更新审核 PR。</p>
+          </div>
+
+          <div id="workshop-mine-list" class="workshop-mine-list"></div>
+
+          <div id="workshop-mine-empty" class="workshop-plaza-empty hidden">
+            <div class="workshop-empty-icon">✦</div>
+            <h4>还没有投稿记录</h4>
+            <p>点击「投稿新作品」即可在客户端内免登直传，审核合并后所有玩家刷新广场就能看到并下载你的作品。</p>
           </div>
         </div>
       </div>
@@ -3409,6 +3526,27 @@
       </div>
     </div>
 
+    <!-- 删除角色二次确认弹窗 -->
+    <div id="delete-char-confirm-modal" class="easter-modal hidden" role="dialog" aria-modal="true" aria-labelledby="del-char-modal-title">
+      <div class="unsaved-confirm-card">
+        <div class="unsaved-confirm-icon danger" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            <path d="M10 11v6"></path>
+            <path d="M14 11v6"></path>
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+          </svg>
+        </div>
+        <h3 id="del-char-modal-title" class="unsaved-confirm-title">确认删除此角色？</h3>
+        <p id="del-char-modal-desc" class="unsaved-confirm-desc">删除后该角色的立绘、装扮、互动热区与专属设定将一并移除，且无法撤销。</p>
+        <div class="unsaved-confirm-actions">
+          <button id="btn-del-char-cancel" class="secondary-btn" type="button">取消</button>
+          <button id="btn-del-char-confirm" class="primary-btn danger-primary-btn" type="button">确认删除</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Esc 返回主界面确认弹窗（展示最近自动/手动存档时间、类型与最后一句预览） -->
     <div id="exit-title-modal" class="easter-modal hidden" role="dialog" aria-modal="true" aria-labelledby="exit-title-heading">
       <div class="unsaved-confirm-card exit-title-card">
@@ -3985,7 +4123,7 @@
           <div class="about-modal-brand">
             <img class="about-modal-logo" src="./assets/logo.png" alt="NekoStage" />
             <div>
-              <h3 id="changelog-modal-title" class="about-modal-title">NekoStage 更新公告 <span class="about-ver-badge">v1.0.0</span></h3>
+              <h3 id="changelog-modal-title" class="about-modal-title">NekoStage 更新公告 <span class="about-ver-badge">v1.1.0</span></h3>
               <p class="about-modal-sub">版本更新日志与重点功能速览 · By <strong>ともこ</strong></p>
             </div>
           </div>
@@ -3999,7 +4137,7 @@
               <div class="updater-info">
                 <div class="updater-title-row">
                   <span class="updater-title">软件在线更新</span>
-                  <span id="updater-runtime-badge" class="updater-badge">当前 v1.0.0</span>
+                  <span id="updater-runtime-badge" class="updater-badge">当前 v1.1.0</span>
                   <span id="updater-state-pill" class="updater-state-pill">待检查</span>
                 </div>
                 <p id="updater-status-text" class="updater-status-text">支持多线路国内加速容灾；应用内更新全程保留 <code>data/</code> 存档、角色卡与设置。</p>
@@ -4048,8 +4186,21 @@
 
           <div class="changelog-release">
             <div class="changelog-rel-head">
-              <span class="changelog-rel-ver">v1.0.0 · 正式首发版</span>
+              <span class="changelog-rel-ver">v1.1.0 · 创意工坊免登生态与管理中心版</span>
               <span class="changelog-rel-tag latest">最新</span>
+            </div>
+            <ul class="changelog-list">
+              <li><b>免登一键投稿直传网关（零 GitHub 账号门槛）</b>：内置官方免登直传通道，支持在客户端内直接挑选本地角色卡（PNG / JSON）、酒馆世界书、破甲预设、场景背景与扩展插件（或上传外部文件）提交审核；自动校验格式与体积上限并建立独立审核 PR，合并后全网即刻生效，离线时亦支持一键导出规范投稿包兜底。</li>
+              <li><b>创意工坊四视图管理中心（社区广场 / 我的下载 / 插件管理 / 我的投稿）</b>：新增「我的下载」集中管理全部已导入工坊内容（支持分类筛选、定位打开对应模块、单条/批量一键更新与一键删除，重装不产生重复副本）；新增「插件管理」独立页并与系统设置实时双向同步，支持查看启用状态、快捷按钮与报错详情、热重载、禁用/启用及彻底删除（同时兼容文件夹插件与单文件 <code>.js</code> 插件）。</li>
+              <li><b>创作者编辑密钥与双向版本更新闭环</b>：首次投稿自动在本机生成并保存唯一编辑密钥（服务端仅存 SHA-256 哈希，不保存明文），创作者可随时在「我的投稿」一键发布新版本、填写更新日志、换电脑认领密钥，打包插件更新时自动同步 <code>plugin.json</code> 版本号并清理废弃旧文件；玩家端在广场、我的下载与插件管理三处同步亮起更新提示，支持逐项或一键「全部更新」。</li>
+              <li><b>安全防误删、官方示例升级与明暗主题精修</b>：角色工坊「删除角色」新增二次确认防误删弹窗；全套 5 项官方工坊示例升级至 <code>v1.1.0</code> 并配齐专属矢量封面与扩展内容；优化投稿弹窗空白引导、导出格式分段胶囊控件、浅色/白天/晨昏主题状态徽章对比度及工坊工具栏横向排版。</li>
+            </ul>
+          </div>
+
+          <div class="changelog-release">
+            <div class="changelog-rel-head">
+              <span class="changelog-rel-ver">v1.0.0 · 正式首发版</span>
+              <span class="changelog-rel-tag">历史</span>
             </div>
             <ul class="changelog-list">
               <li><b>终期体验精修（头像取景器、角色库、背景互通与全局排版对齐）</b>：角色编辑器「用通常立绘作头像」与「上传头像」升级为交互式拖拽/缩放头像取景裁剪器（默认智能聚焦头部、支持透明与三色衬底及实时双预览，点击头像框可随时微调）；重构角色库双段宽卡彻底杜绝名字与徽章竖排；打通图片鉴赏、主舞台与视频通话背景池（含 2 张通话官方图与双端 AI 自绘背景），补齐挂断切回主舞台的 AI 自主选景/现画提示；同时修复滑条选中焦点变白、赞赏/公告弹窗 Logo 裁断、ComfyUI 折叠卡掉字折行、创意工坊底部卡片大空白、数字圆标偏移及运行日志按钮对齐问题。</li>
@@ -4223,6 +4374,157 @@
         <div class="avatar-crop-footer">
           <button id="btn-avatar-crop-cancel" class="secondary-btn" type="button">取消</button>
           <button id="btn-avatar-crop-apply" class="primary-btn" type="button">使用此区域作为头像</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 创意工坊一键免登投稿弹窗 -->
+    <div id="workshop-submit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="workshop-submit-title">
+      <div class="about-modal-card workshop-submit-card">
+        <div class="about-modal-top">
+          <div class="about-modal-brand">
+            <div>
+              <h3 id="workshop-submit-title" class="about-modal-title">投稿作品到创意工坊</h3>
+              <p class="about-modal-sub">无需 GitHub 账号，提交后将自动进入官方审核队列</p>
+            </div>
+          </div>
+          <button id="btn-close-workshop-submit" class="icon-close-btn" type="button" aria-label="关闭投稿窗口">×</button>
+        </div>
+
+        <div class="workshop-submit-scroll">
+          <div id="workshop-submit-gateway-bar" class="workshop-submit-gateway-bar">
+            <span id="workshop-submit-gateway-pill" class="value-pill workshop-status-pill">未配置直传网关</span>
+            <button id="btn-workshop-toggle-gateway-cfg" class="secondary-btn workshop-mini-btn" type="button">网关设置</button>
+          </div>
+
+          <div id="workshop-submit-update-banner" class="workshop-submit-update-banner hidden">
+            <span id="workshop-submit-update-text">正在发布新版本</span>
+            <button id="btn-workshop-submit-exit-update" class="secondary-btn workshop-mini-btn" type="button">切回新建投稿</button>
+          </div>
+
+          <div id="workshop-submit-gateway-panel" class="workshop-submit-gateway-panel hidden">
+            <label for="input-workshop-submit-url">投稿网关地址（留空自动跟随工坊索引 index.json 的 submitApiUrl）</label>
+            <div class="workshop-submit-gateway-row">
+              <input id="input-workshop-submit-url" type="text" placeholder="https://workshop.example.com/api/submit" />
+              <button id="btn-workshop-test-gateway" class="secondary-btn workshop-mini-btn" type="button">测试连通性</button>
+            </div>
+            <p id="workshop-submit-gateway-msg" class="hint-text workshop-submit-gateway-msg">若尚未部署网关，可点击下方「导出投稿包」保存规范文件后再提交到 Issue 或交流群。</p>
+          </div>
+
+          <div class="workshop-submit-block">
+            <span class="workshop-submit-label">作品分类</span>
+            <div id="workshop-submit-type-pills" class="workshop-cat-pills" role="group" aria-label="投稿分类">
+              <button class="workshop-cat-pill active" type="button" data-submit-type="character">角色卡</button>
+              <button class="workshop-cat-pill" type="button" data-submit-type="worldbook">酒馆世界书</button>
+              <button class="workshop-cat-pill" type="button" data-submit-type="jailbreak">破甲预设</button>
+              <button class="workshop-cat-pill" type="button" data-submit-type="background">场景背景</button>
+              <button class="workshop-cat-pill" type="button" data-submit-type="plugin">扩展插件</button>
+            </div>
+          </div>
+
+          <div class="workshop-submit-block">
+            <span class="workshop-submit-label">内容来源</span>
+            <div id="workshop-submit-source-tabs" class="workshop-submit-source-tabs" role="tablist">
+              <button class="workshop-submit-src-tab active" type="button" data-source-mode="library">从 NekoStage 已有作品挑选</button>
+              <button class="workshop-submit-src-tab" type="button" data-source-mode="file">上传外部本地文件</button>
+            </div>
+
+            <div id="workshop-submit-lib-wrap" class="workshop-submit-source-pane">
+              <select id="select-workshop-submit-lib" class="workshop-submit-select"></select>
+              <div id="workshop-submit-char-fmt-wrap" class="workshop-submit-inline-opts">
+                <span class="workshop-submit-inline-label">导出格式</span>
+                <div class="workshop-submit-fmt-group" role="radiogroup" aria-label="角色卡导出格式">
+                  <label class="workshop-submit-radio"><input type="radio" name="ws-char-fmt" value="png" checked /><span>PNG 卡片（推荐，含封面）</span></label>
+                  <label class="workshop-submit-radio"><input type="radio" name="ws-char-fmt" value="json" /><span>JSON 纯文本</span></label>
+                </div>
+              </div>
+              <p id="workshop-submit-lib-hint" class="hint-text workshop-submit-hint"></p>
+            </div>
+
+            <div id="workshop-submit-file-wrap" class="workshop-submit-source-pane hidden">
+              <label class="workshop-submit-drop" for="input-workshop-submit-file">
+                <input id="input-workshop-submit-file" type="file" />
+                <span id="workshop-submit-file-info">点击选择作品文件（插件可多选脚本与 plugin.json）</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="workshop-submit-grid">
+            <div class="workshop-submit-fields">
+              <div class="field">
+                <label for="input-workshop-submit-title">作品标题 *</label>
+                <input id="input-workshop-submit-title" type="text" maxlength="80" placeholder="例如：星野静 · 深夜图书馆司书" />
+              </div>
+              <div class="workshop-submit-row2">
+                <div class="field">
+                  <label for="input-workshop-submit-author">作者署名 *</label>
+                  <input id="input-workshop-submit-author" type="text" maxlength="48" placeholder="你的昵称" />
+                </div>
+                <div class="field">
+                  <label for="input-workshop-submit-version">版本号</label>
+                  <input id="input-workshop-submit-version" type="text" maxlength="24" value="1.0.0" placeholder="1.0.0" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="input-workshop-submit-tags">标签（逗号分隔，最多 8 个）</label>
+                <input id="input-workshop-submit-tags" type="text" placeholder="原创角色, 日常治愈, V2卡" />
+              </div>
+              <div id="workshop-submit-fx-wrap" class="field hidden">
+                <label for="select-workshop-submit-fx">推荐动态氛围特效</label>
+                <select id="select-workshop-submit-fx" class="workshop-submit-select">
+                  <option value="auto">自动匹配</option>
+                  <option value="sunbeam">晨光微尘</option>
+                  <option value="sunset">黄昏浮光</option>
+                  <option value="rain">夜雨窗痕</option>
+                  <option value="moonlight">静夜星尘</option>
+                  <option value="sakura">樱瓣轻飘</option>
+                  <option value="snow">冬雪缓落</option>
+                  <option value="firefly">仲夏流萤</option>
+                  <option value="none">无特效（静止）</option>
+                </select>
+              </div>
+              <div id="workshop-submit-changelog-wrap" class="field hidden">
+                <label for="input-workshop-submit-changelog">本次更新说明（仅更新版本时填写）</label>
+                <input id="input-workshop-submit-changelog" type="text" maxlength="200" placeholder="例如：优化开场白、补充 2 条世界书词条、更换封面" />
+              </div>
+              <div class="field">
+                <label for="textarea-workshop-submit-desc">作品简介 *（最多 320 字）</label>
+                <textarea id="textarea-workshop-submit-desc" rows="3" maxlength="320" placeholder="简单介绍一下设定亮点、适用场景或使用说明"></textarea>
+              </div>
+            </div>
+
+            <div class="workshop-submit-preview-col">
+              <span class="workshop-submit-label">封面预览</span>
+              <div id="workshop-submit-preview-box" class="workshop-submit-preview-box">
+                <div class="workshop-submit-preview-placeholder">
+                  <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="6" y="8" width="36" height="32" rx="6"></rect>
+                    <circle cx="18" cy="20" r="3.5"></circle>
+                    <path d="M9 35l10-10 7 7 5-5 8 8"></path>
+                  </svg>
+                  <span>选择作品或上传封面后预览</span>
+                </div>
+              </div>
+              <div id="workshop-submit-preview-wrap" class="workshop-submit-preview-actions">
+                <label class="secondary-btn workshop-mini-btn workshop-submit-file-btn" for="input-workshop-submit-preview">
+                  选择自定义封面
+                  <input id="input-workshop-submit-preview" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+                </label>
+                <button id="btn-workshop-submit-clear-preview" class="secondary-btn workshop-mini-btn hidden" type="button">清除</button>
+              </div>
+              <p class="hint-text workshop-submit-hint">PNG 角色卡与背景图会自动使用自身作为封面，也可另选 PNG / JPG / WebP（≤ 3 MB）。</p>
+            </div>
+          </div>
+
+          <div id="workshop-submit-result" class="workshop-submit-result hidden" role="status"></div>
+        </div>
+
+        <div class="avatar-crop-footer workshop-submit-footer">
+          <button id="btn-workshop-submit-export-local" class="secondary-btn" type="button">导出投稿包（离线兜底）</button>
+          <div class="workshop-submit-footer-right">
+            <button id="btn-workshop-submit-cancel" class="secondary-btn" type="button">取消</button>
+            <button id="btn-workshop-submit-go" class="primary-btn" type="button">提交审核</button>
+          </div>
         </div>
       </div>
     </div>

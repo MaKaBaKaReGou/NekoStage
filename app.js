@@ -10337,65 +10337,76 @@ function loadImageElement(src) {
   });
 }
 
+async function buildCharacterPngV2Bytes(ch) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 600;
+  canvas.height = 900;
+  const ctx = canvas.getContext('2d');
+
+  // 渐变卡背
+  const grad = ctx.createLinearGradient(0, 0, 600, 900);
+  grad.addColorStop(0, '#182442');
+  grad.addColorStop(0.55, '#121a30');
+  grad.addColorStop(1, '#0b1020');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 600, 900);
+
+  // 优先用通常立绘，其次任意立绘，其次头像
+  const sp = ch.sprites || {};
+  const coverSrc = sp.neutral || Object.values(sp)[0] || ch.avatar || './assets/logo.png';
+  try {
+    const img = await loadImageElement(coverSrc);
+    const scale = Math.max(600 / img.width, 760 / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    ctx.drawImage(img, (600 - dw) / 2, Math.max(0, (780 - dh) / 2), dw, dh);
+  } catch {
+    // 图像加载失败时保留渐变卡面
+  }
+
+  // 底部柔和渐变名牌
+  const shade = ctx.createLinearGradient(0, 600, 0, 900);
+  shade.addColorStop(0, 'rgba(11, 16, 32, 0)');
+  shade.addColorStop(0.55, 'rgba(11, 16, 32, 0.88)');
+  shade.addColorStop(1, 'rgba(11, 16, 32, 0.98)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 600, 600, 300);
+
+  ctx.fillStyle = '#a8c7fa';
+  ctx.font = '600 18px "Microsoft YaHei UI", sans-serif';
+  ctx.fillText('NEKOSTAGE · CHARACTER CARD V2', 36, 760);
+
+  ctx.fillStyle = '#f2f6ff';
+  ctx.font = '700 42px "Microsoft YaHei UI", sans-serif';
+  ctx.fillText((ch.name || '未命名角色').slice(0, 14), 36, 818);
+
+  ctx.fillStyle = '#c4cfe3';
+  ctx.font = '400 20px "Microsoft YaHei UI", sans-serif';
+  ctx.fillText((ch.desc || 'NekoStage Character').slice(0, 28), 36, 858);
+
+  const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  const rawBytes = new Uint8Array(await pngBlob.arrayBuffer());
+  const payloadJson = JSON.stringify(buildV2CharCardPayload(ch));
+  const utf8Bytes = new TextEncoder().encode(payloadJson);
+  let bin = '';
+  for (let i = 0; i < utf8Bytes.length; i += 1) bin += String.fromCharCode(utf8Bytes[i]);
+  const b64 = btoa(bin);
+
+  const finalPng = injectCharaTextChunkIntoPng(rawBytes, b64);
+  const safeName = (ch.name || 'character').replace(/[\\/:*?"<>|]/g, '_');
+  let dataUrl = '';
+  try {
+    dataUrl = canvas.toDataURL('image/png');
+  } catch {
+    dataUrl = '';
+  }
+  return { bytes: finalPng, filename: `${safeName}.card.png`, dataUrl };
+}
+
 async function exportCharacterPngV2(ch) {
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = 600;
-    canvas.height = 900;
-    const ctx = canvas.getContext('2d');
-
-    // 渐变卡背
-    const grad = ctx.createLinearGradient(0, 0, 600, 900);
-    grad.addColorStop(0, '#182442');
-    grad.addColorStop(0.55, '#121a30');
-    grad.addColorStop(1, '#0b1020');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 600, 900);
-
-    // 优先用通常立绘，其次任意立绘，其次头像
-    const sp = ch.sprites || {};
-    const coverSrc = sp.neutral || Object.values(sp)[0] || ch.avatar || './assets/logo.png';
-    try {
-      const img = await loadImageElement(coverSrc);
-      const scale = Math.max(600 / img.width, 760 / img.height);
-      const dw = img.width * scale;
-      const dh = img.height * scale;
-      ctx.drawImage(img, (600 - dw) / 2, Math.max(0, (780 - dh) / 2), dw, dh);
-    } catch {
-      // 图像加载失败时保留渐变卡面
-    }
-
-    // 底部柔和渐变名牌
-    const shade = ctx.createLinearGradient(0, 600, 0, 900);
-    shade.addColorStop(0, 'rgba(11, 16, 32, 0)');
-    shade.addColorStop(0.55, 'rgba(11, 16, 32, 0.88)');
-    shade.addColorStop(1, 'rgba(11, 16, 32, 0.98)');
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 600, 600, 300);
-
-    ctx.fillStyle = '#a8c7fa';
-    ctx.font = '600 18px "Microsoft YaHei UI", sans-serif';
-    ctx.fillText('NEKOSTAGE · CHARACTER CARD V2', 36, 760);
-
-    ctx.fillStyle = '#f2f6ff';
-    ctx.font = '700 42px "Microsoft YaHei UI", sans-serif';
-    ctx.fillText((ch.name || '未命名角色').slice(0, 14), 36, 818);
-
-    ctx.fillStyle = '#c4cfe3';
-    ctx.font = '400 20px "Microsoft YaHei UI", sans-serif';
-    ctx.fillText((ch.desc || 'NekoStage Character').slice(0, 28), 36, 858);
-
-    const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    const rawBytes = new Uint8Array(await pngBlob.arrayBuffer());
-    const payloadJson = JSON.stringify(buildV2CharCardPayload(ch));
-    const utf8Bytes = new TextEncoder().encode(payloadJson);
-    let bin = '';
-    for (let i = 0; i < utf8Bytes.length; i++) bin += String.fromCharCode(utf8Bytes[i]);
-    const b64 = btoa(bin);
-
-    const finalPng = injectCharaTextChunkIntoPng(rawBytes, b64);
-    const safeName = (ch.name || 'character').replace(/[\\/:*?"<>|]/g, '_');
-    const res = await exportBinaryFileNativeOrBlob(`${safeName}.card.png`, finalPng, {
+    const built = await buildCharacterPngV2Bytes(ch);
+    const res = await exportBinaryFileNativeOrBlob(built.filename, built.bytes, {
       fileTypes: ['SillyTavern PNG 角色卡 (*.png)', '所有文件 (*.*)'],
       mimeType: 'image/png',
     });
@@ -10408,7 +10419,7 @@ async function exportCharacterPngV2(ch) {
     }
     const okMsg = res.path
       ? `已导出 SillyTavern V2 PNG 角色卡：${res.path}`
-      : `已导出 SillyTavern V2 PNG 角色卡：${safeName}.card.png`;
+      : `已导出 SillyTavern V2 PNG 角色卡：${built.filename}`;
     if (els.ceStatusTip) els.ceStatusTip.textContent = okMsg;
     showLogoToast(okMsg);
   } catch (err) {
@@ -15121,22 +15132,13 @@ function bindEvents() {
   });
   $('btn-ce-delete')?.addEventListener('click', () => {
     if (!charEditorDraft || charEditorDraft.id === 'nekostage-official') return;
-    state.characters = state.characters.filter((c) => c.id !== charEditorDraft.id);
-    if (state.activeCharId === charEditorDraft.id) {
-      const fb = state.characters[0];
-      state.activeCharId = fb?.id || 'nekostage-official';
-      state.charName = fb?.name || '猫猫';
-    }
-    saveState();
-    syncChrome();
-    renderEmotionBar();
-    setEmotion(state.currentEmotion, false);
-    if (charEditorReturnTarget === 'characters') {
-      openDrawer(els.drawerCharacters);
-    } else {
-      openCharEditor(state.activeCharId || state.characters[0]?.id || null, null);
-    }
+    openDeleteCharConfirmModal(charEditorDraft);
   });
+  $('btn-del-char-cancel')?.addEventListener('click', closeDeleteCharConfirmModal);
+  $('delete-char-confirm-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('delete-char-confirm-modal')) closeDeleteCharConfirmModal();
+  });
+  $('btn-del-char-confirm')?.addEventListener('click', confirmDeleteCharAction);
   els.fileCeAvatar?.addEventListener('change', async (e) => {
     const f = e.target.files?.[0];
     if (!f || !charEditorDraft) return;
@@ -16215,7 +16217,9 @@ function bindEvents() {
         (els.emotionBar && !els.emotionBar.classList.contains('hidden')) ||
         ($('call-mode-popover') && !$('call-mode-popover').classList.contains('hidden')) ||
         ($('clock-popover') && !$('clock-popover').classList.contains('hidden'));
-      if ($('avatar-crop-modal') && !$('avatar-crop-modal').classList.contains('hidden')) closeAvatarCropModal();
+      if ($('delete-char-confirm-modal') && uiIsOpen($('delete-char-confirm-modal'))) closeDeleteCharConfirmModal();
+      else if ($('workshop-submit-modal') && !$('workshop-submit-modal').classList.contains('hidden')) closeWorkshopSubmitModal();
+      else if ($('avatar-crop-modal') && !$('avatar-crop-modal').classList.contains('hidden')) closeAvatarCropModal();
       else if (els.settingsUnsavedModal && !els.settingsUnsavedModal.classList.contains('hidden')) closeSettingsUnsavedModal();
       else if ($('sponsor-modal') && !$('sponsor-modal').classList.contains('hidden')) closeSponsorModal();
       else if ($('changelog-modal') && !$('changelog-modal').classList.contains('hidden')) closeChangelogModal();
@@ -23472,7 +23476,7 @@ function handleGlobalSpritePoke(e, scene = 'stage') {
 
 function installGlobalPluginApi() {
   window.NekoStagePluginAPI = Object.freeze({
-    getVersion: () => '1.0.0',
+    getVersion: () => '1.1.0',
     registerPlugin(spec) {
       if (!spec || typeof spec !== 'object' || !spec.id) return false;
       const id = String(spec.id).trim();
@@ -23546,53 +23550,117 @@ function installGlobalPluginApi() {
   });
 }
 
+async function toggleLocalPluginEnabled(p) {
+  if (!p || !p.id) return;
+  const ps = ensurePluginsState();
+  if (isPluginDisabled(p.id)) {
+    ps.disabledIds = ps.disabledIds.filter((x) => x !== p.id);
+    saveState();
+    await reloadLocalPlugins({ silent: true });
+    showLogoToast(`已启用插件「${p.name}」`);
+  } else {
+    if (!ps.disabledIds.includes(p.id)) ps.disabledIds.push(p.id);
+    saveState();
+    renderPluginQuickButtons();
+    renderPluginsManagerUI();
+    showLogoToast(`已禁用插件「${p.name}」`);
+  }
+  playChime('select');
+}
+
+async function deleteLocalPluginCompletely(p) {
+  if (!p || !p.id) return;
+  try {
+    const res = await fetch('/api/workshop/uninstall-plugin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pluginId: p.id }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || '删除本地插件失败');
+    }
+    const ps = ensurePluginsState();
+    ps.disabledIds = ps.disabledIds.filter((x) => x !== p.id);
+    if (typeof ensureWorkshopState === 'function') {
+      const cfg = ensureWorkshopState();
+      const lowerId = String(p.id).toLowerCase();
+      const matchedWsIds = (cfg.installedIds || []).filter((wid) => {
+        const rec = cfg.installedRecords?.[wid];
+        return String(wid).toLowerCase() === lowerId
+          || (rec && rec.type === 'plugin' && String(rec.refId || '').toLowerCase() === lowerId);
+      });
+      if (matchedWsIds.length) {
+        cfg.installedIds = cfg.installedIds.filter((wid) => !matchedWsIds.includes(wid));
+        matchedWsIds.forEach((wid) => {
+          if (cfg.installedRecords) delete cfg.installedRecords[wid];
+        });
+      }
+    }
+    saveState();
+    flushStateToDisk();
+    await reloadLocalPlugins({ silent: true });
+    if (typeof renderWorkshopPlazaGrid === 'function') renderWorkshopPlazaGrid();
+    if (typeof renderWorkshopInstalledPane === 'function') renderWorkshopInstalledPane();
+    showLogoToast(data.removed ? `已删除本地插件「${p.name}」` : `已移除插件记录「${p.name}」`);
+    playChime('select');
+  } catch (err) {
+    if (typeof reportUserError === 'function') {
+      reportUserError('插件管理', err);
+    } else {
+      showLogoToast(`删除插件失败：${err.message}`);
+    }
+  }
+}
+
 function renderPluginsManagerUI() {
   const pill = $('plugins-count-pill');
   const box = $('plugins-list-box');
+  const wsBadge = $('workshop-plugins-count');
   const enabledCount = localPluginsCatalog.filter((p) => !isPluginDisabled(p.id)).length;
   if (pill) {
     pill.textContent = `${enabledCount}/${localPluginsCatalog.length} 个已启用`;
   }
-  if (!box) return;
-  if (!localPluginsCatalog.length) {
-    box.innerHTML = '<div class="plugins-empty">暂未检测到本地插件，点上方「+ 生成示例插件」可一键体验并查看开发模板。</div>';
-    return;
+  if (wsBadge) {
+    wsBadge.textContent = String(localPluginsCatalog.length);
   }
-  box.innerHTML = '';
-  localPluginsCatalog.forEach((p) => {
-    const disabled = isPluginDisabled(p.id);
-    const errMsg = registeredPluginErrors.get(p.id) || '';
-    const card = document.createElement('div');
-    card.className = `plugin-card${disabled ? ' is-disabled' : ''}`;
-    card.innerHTML = `
-      <div class="plugin-card-main">
-        <div class="plugin-card-head">
-          <span class="plugin-card-name">${escapeHtmlText(p.name)}</span>
-          <span class="plugin-card-meta">v${escapeHtmlText(p.version || '1.0.0')} · ${escapeHtmlText(p.author || '本地')}</span>
-          ${errMsg ? `<span class="plugin-card-err" title="${escapeHtmlText(errMsg)}">运行异常</span>` : ''}
-        </div>
-        <div class="plugin-card-desc">${escapeHtmlText(p.description || '')}</div>
-      </div>
-      <button class="plugin-toggle-btn${disabled ? ' off' : ''}" type="button">${disabled ? '已禁用' : '已启用'}</button>
-    `;
-    card.querySelector('.plugin-toggle-btn')?.addEventListener('click', () => {
-      const ps = ensurePluginsState();
-      if (isPluginDisabled(p.id)) {
-        ps.disabledIds = ps.disabledIds.filter((x) => x !== p.id);
-        saveState();
-        reloadLocalPlugins({ silent: true });
-        showLogoToast(`已启用插件「${p.name}」`);
-      } else {
-        ps.disabledIds.push(p.id);
-        saveState();
-        renderPluginQuickButtons();
-        renderPluginsManagerUI();
-        showLogoToast(`已禁用插件「${p.name}」`);
-      }
-      playChime('select');
-    });
-    box.appendChild(card);
-  });
+  if (box) {
+    if (!localPluginsCatalog.length) {
+      box.innerHTML = '<div class="plugins-empty">暂未检测到本地插件，点上方「+ 生成示例插件」可一键体验并查看开发模板。</div>';
+    } else {
+      box.innerHTML = '';
+      localPluginsCatalog.forEach((p) => {
+        const disabled = isPluginDisabled(p.id);
+        const errMsg = registeredPluginErrors.get(p.id) || '';
+        const card = document.createElement('div');
+        card.className = `plugin-card${disabled ? ' is-disabled' : ''}`;
+        card.innerHTML = `
+          <div class="plugin-card-main">
+            <div class="plugin-card-head">
+              <span class="plugin-card-name">${escapeHtmlText(p.name)}</span>
+              <span class="plugin-card-meta">v${escapeHtmlText(p.version || '1.0.0')} · ${escapeHtmlText(p.author || '本地')}</span>
+              ${errMsg ? `<span class="plugin-card-err" title="${escapeHtmlText(errMsg)}">运行异常</span>` : ''}
+            </div>
+            <div class="plugin-card-desc">${escapeHtmlText(p.description || '')}</div>
+          </div>
+          <div class="plugin-card-actions">
+            <button class="plugin-toggle-btn${disabled ? ' off' : ''}" type="button">${disabled ? '已禁用' : '已启用'}</button>
+            <button class="plugin-delete-btn" type="button" title="从 data/plugins/ 删除此插件">删除</button>
+          </div>
+        `;
+        card.querySelector('.plugin-toggle-btn')?.addEventListener('click', () => {
+          toggleLocalPluginEnabled(p);
+        });
+        card.querySelector('.plugin-delete-btn')?.addEventListener('click', () => {
+          deleteLocalPluginCompletely(p);
+        });
+        box.appendChild(card);
+      });
+    }
+  }
+  if (typeof renderWorkshopPluginsPane === 'function') {
+    renderWorkshopPluginsPane();
+  }
 }
 
 async function reloadLocalPlugins({ silent = false } = {}) {
@@ -23603,6 +23671,9 @@ async function reloadLocalPlugins({ silent = false } = {}) {
     localPluginsCatalog = Array.isArray(data.plugins) ? data.plugins : [];
     if ($('plugins-dir-hint') && data.dir) {
       $('plugins-dir-hint').innerHTML = `插件目录：<code>${escapeHtmlText(data.dir)}</code>（修改脚本后点「重新扫描并加载」即热重载）`;
+    }
+    if ($('workshop-plugins-dir-hint') && data.dir) {
+      $('workshop-plugins-dir-hint').innerHTML = `插件目录：<code>${escapeHtmlText(data.dir)}</code>（支持文件夹与单文件 <code>.js</code>，修改脚本后热重载立即生效）`;
     }
     // 清理旧脚本标签与旧按钮，避免重复注册
     document.querySelectorAll('script[data-nekostage-plugin]').forEach((s) => s.remove());
@@ -23983,7 +24054,7 @@ function initQqbotManagedQrUI() {
 // ==================== 创作者名片、用户交流群与源码指纹（Block 5B） ====================
 window.__NEKOSTAGE_META__ = Object.freeze({
   project: 'NekoStage',
-  version: '1.0.0',
+  version: '1.1.0',
   author: 'ともこ',
   githubHandle: 'MaKaBaKaReGou',
   githubUrl: 'https://github.com/MaKaBaKaReGou',
@@ -24054,7 +24125,7 @@ const _NS_LUT_C = [109, 106, 111, 98, 108, 111, 107, 105, 38, 29, 40, 42, 96, 10
   } catch {}
 })();
 
-const CURRENT_CHANGELOG_VERSION = '1.0.0';
+const CURRENT_CHANGELOG_VERSION = '1.1.0';
 
 function syncChangelogUnreadDot() {
   const dot = $('changelog-unread-dot');
@@ -26276,6 +26347,7 @@ function initRuntimeLoggingSystem() {
 // ==================== 创意工坊 · 社区广场（Community Plaza） ====================
 const WORKSHOP_DEFAULT_REPO = 'MaKaBaKaReGou/NekoStage-Workshop';
 const WORKSHOP_DEFAULT_BRANCH = 'main';
+const WORKSHOP_DEFAULT_SUBMIT_API_URL = 'https://workshop.790619623.xyz/api/submit';
 const WORKSHOP_CAT_META = {
   character: { label: '角色卡', icon: '✦' },
   worldbook: { label: '酒馆世界书', icon: '▤' },
@@ -26287,7 +26359,9 @@ const WORKSHOP_CAT_META = {
 const workshopPlazaRuntime = {
   loadedOnce: false,
   loading: false,
+  activeView: 'plaza',
   activeCat: 'all',
+  installedCat: 'all',
   searchText: '',
   isLocalTemplate: false,
   mirrorUsed: '',
@@ -26306,8 +26380,24 @@ function ensureWorkshopState() {
       branch: WORKSHOP_DEFAULT_BRANCH,
       customIndexUrl: '',
       mirrorMode: 'auto',
+      submitApiUrl: '',
+      lastAuthor: '',
       installedIds: [],
+      installedRecords: {},
+      mySubmissions: [],
     };
+  }
+  if (typeof state.workshop.submitApiUrl !== 'string') {
+    state.workshop.submitApiUrl = '';
+  }
+  if (typeof state.workshop.lastAuthor !== 'string') {
+    state.workshop.lastAuthor = '';
+  }
+  if (!state.workshop.installedRecords || typeof state.workshop.installedRecords !== 'object') {
+    state.workshop.installedRecords = {};
+  }
+  if (!Array.isArray(state.workshop.mySubmissions)) {
+    state.workshop.mySubmissions = [];
   }
   if (typeof state.workshop.repo !== 'string' || !state.workshop.repo.trim()) {
     state.workshop.repo = WORKSHOP_DEFAULT_REPO;
@@ -26355,7 +26445,7 @@ async function importJailbreakFromFile(file, { persistImmediately = false, enabl
       showLogoToast(`✓ 已导入破甲预设「${parsed.name}」，可继续微调后保存`);
     }
     playChime('select');
-    return parsed;
+    return { ...parsed, id: newId };
   } catch (err) {
     showLogoToast(`导入破甲预设失败：${err.message}`);
     return null;
@@ -26418,16 +26508,517 @@ function updateWorkshopStatusPill(text, tone = '') {
   if (tone) pill.classList.add(tone);
 }
 
+function compareWorkshopSemver(a, b) {
+  const parse = (v) => String(v || '0').replace(/^v/i, '').split(/[.\-+]/).map((s) => {
+    const n = parseInt(s, 10);
+    return Number.isFinite(n) ? n : 0;
+  });
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function hasWorkshopItemUpdate(item, cfg) {
+  if (!item || !cfg || !Array.isArray(cfg.installedIds)) return false;
+  if (!cfg.installedIds.includes(item.id)) return false;
+  const rec = cfg.installedRecords?.[item.id];
+  const installedVer = String(rec?.version || '1.0.0').trim();
+  const remoteVer = String(item.version || '1.0.0').trim();
+  const cmp = compareWorkshopSemver(remoteVer, installedVer);
+  if (cmp > 0) return true;
+  if (cmp === 0 && item.updatedAt && rec?.updatedAt && String(item.updatedAt) > String(rec.updatedAt)) {
+    return true;
+  }
+  return false;
+}
+
+function bumpPatchVersion(ver) {
+  const clean = String(ver || '1.0.0').replace(/^v/i, '').trim();
+  const parts = clean.split('.').map((p) => parseInt(p, 10));
+  if (parts.length >= 3 && parts.slice(0, 3).every((n) => Number.isFinite(n))) {
+    return `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
+  }
+  if (parts.length === 2 && parts.every((n) => Number.isFinite(n))) {
+    return `${parts[0]}.${parts[1]}.1`;
+  }
+  return '1.0.1';
+}
+
+function generateWorkshopEditKey() {
+  const bytes = new Uint8Array(24);
+  if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function getWorkshopUpdatableItems() {
+  const cfg = ensureWorkshopState();
+  const allItems = Array.isArray(workshopPlazaRuntime.items) ? workshopPlazaRuntime.items : [];
+  return allItems.filter((it) => hasWorkshopItemUpdate(it, cfg));
+}
+
+function setWorkshopActiveView(view) {
+  const allowed = new Set(['plaza', 'installed', 'plugins', 'mine']);
+  const next = allowed.has(view) ? view : 'plaza';
+  workshopPlazaRuntime.activeView = next;
+  document.querySelectorAll('#workshop-view-tabs .workshop-view-tab').forEach((btn) => {
+    const active = btn.dataset.workshopView === next;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  $('workshop-pane-plaza')?.classList.toggle('hidden', next !== 'plaza');
+  $('workshop-pane-installed')?.classList.toggle('hidden', next !== 'installed');
+  $('workshop-pane-plugins')?.classList.toggle('hidden', next !== 'plugins');
+  $('workshop-pane-mine')?.classList.toggle('hidden', next !== 'mine');
+  if (next === 'mine') {
+    renderWorkshopMineList();
+  } else if (next === 'installed') {
+    renderWorkshopInstalledPane();
+  } else if (next === 'plugins') {
+    if (!localPluginsCatalog.length) {
+      reloadLocalPlugins({ silent: true });
+    }
+    renderWorkshopPluginsPane();
+  } else {
+    renderWorkshopPlazaGrid();
+  }
+}
+
+function renderWorkshopInstalledPane() {
+  const listEl = $('workshop-installed-list');
+  const emptyEl = $('workshop-installed-empty');
+  const countBadge = $('workshop-installed-count');
+  const summaryEl = $('workshop-installed-summary');
+  const updateAllBtn = $('btn-workshop-installed-update-all');
+  const cfg = ensureWorkshopState();
+  const ids = Array.isArray(cfg.installedIds) ? cfg.installedIds : [];
+  if (countBadge) countBadge.textContent = String(ids.length);
+
+  const onlineItems = Array.isArray(workshopPlazaRuntime.items) ? workshopPlazaRuntime.items : [];
+  const merged = ids.map((id) => {
+    const online = onlineItems.find((it) => it.id === id) || null;
+    const rec = cfg.installedRecords?.[id] || {};
+    const type = online?.type || rec.type || 'character';
+    return {
+      id,
+      type,
+      title: online?.title || rec.refName || id,
+      author: online?.author || '',
+      preview: online?.preview || '',
+      installedVer: String(rec.version || '1.0.0'),
+      remoteVer: String(online?.version || rec.version || '1.0.0'),
+      refId: rec.refId ?? null,
+      refName: String(rec.refName || ''),
+      hasUpdate: online ? hasWorkshopItemUpdate(online, cfg) : false,
+      online,
+    };
+  });
+
+  if (summaryEl) {
+    if (!merged.length) {
+      summaryEl.textContent = '共 0 项已导入内容';
+    } else {
+      const counts = {};
+      merged.forEach((m) => {
+        counts[m.type] = (counts[m.type] || 0) + 1;
+      });
+      const parts = Object.entries(counts).map(([t, n]) => `${(WORKSHOP_CAT_META[t] || { label: t }).label} ${n}`);
+      summaryEl.textContent = `共 ${merged.length} 项（${parts.join(' · ')}）`;
+    }
+  }
+
+  const updatable = merged.filter((m) => m.hasUpdate && m.online);
+  if (updateAllBtn) {
+    updateAllBtn.classList.toggle('hidden', updatable.length === 0);
+    updateAllBtn.textContent = `全部更新 (${updatable.length})`;
+  }
+
+  if (!listEl || !emptyEl) return;
+  const cat = workshopPlazaRuntime.installedCat || 'all';
+  const filtered = cat === 'all' ? merged : merged.filter((m) => m.type === cat);
+
+  if (!filtered.length) {
+    listEl.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+
+  emptyEl.classList.add('hidden');
+  listEl.innerHTML = '';
+
+  const jumpLabels = {
+    character: '前往角色库',
+    worldbook: '前往世界书',
+    jailbreak: '前往破甲设置',
+    background: '前往图片鉴赏',
+    plugin: '管理此插件',
+  };
+
+  filtered.forEach((m) => {
+    const meta = WORKSHOP_CAT_META[m.type] || { label: m.type, icon: '✦' };
+    const isBusy = workshopPlazaRuntime.installingIds.has(m.id);
+
+    const card = document.createElement('article');
+    card.className = 'workshop-installed-card';
+
+    const thumb = document.createElement('div');
+    thumb.className = 'workshop-installed-thumb';
+    thumb.dataset.cat = m.type;
+    if (m.preview) {
+      const img = document.createElement('img');
+      img.src = m.preview;
+      img.alt = m.title;
+      img.loading = 'lazy';
+      img.onerror = () => {
+        img.remove();
+        thumb.innerHTML = `<span class="wk-icon">${escapeHtmlText(meta.icon)}</span>`;
+      };
+      thumb.appendChild(img);
+    } else {
+      thumb.innerHTML = `<span class="wk-icon">${escapeHtmlText(meta.icon)}</span>`;
+    }
+
+    const body = document.createElement('div');
+    body.className = 'workshop-installed-body';
+    const verHtml = m.hasUpdate
+      ? `<span class="workshop-card-ver-badge has-update" style="position:static;">v${escapeHtmlText(m.installedVer)} → v${escapeHtmlText(m.remoteVer)} 有更新</span>`
+      : `<span class="workshop-mine-id">v${escapeHtmlText(m.installedVer)}</span>`;
+    const localNote = m.refName && m.refName !== m.title ? ` · 本地条目：${m.refName}` : '';
+    const offlineNote = m.online ? '' : ' · 当前离线或已从仓库下架';
+    body.innerHTML = `
+      <div class="workshop-mine-title-group">
+        <span class="workshop-card-tag">${escapeHtmlText(meta.icon)} ${escapeHtmlText(meta.label)}</span>
+        <h4 class="workshop-mine-title">${escapeHtmlText(m.title)}</h4>
+        ${verHtml}
+      </div>
+      <div class="workshop-mine-meta">ID：<code>${escapeHtmlText(m.id)}</code>${m.author ? ` · 作者：${escapeHtmlText(m.author)}` : ''}${escapeHtmlText(localNote)}${escapeHtmlText(offlineNote)}</div>
+    `;
+
+    const actions = document.createElement('div');
+    actions.className = 'workshop-installed-actions';
+
+    const jumpBtn = document.createElement('button');
+    jumpBtn.type = 'button';
+    jumpBtn.className = 'secondary-btn workshop-mini-btn';
+    jumpBtn.textContent = jumpLabels[m.type] || '查看';
+    jumpBtn.addEventListener('click', () => {
+      playChime('select');
+      if (m.type === 'character') {
+        openDrawer(els.drawerCharacters);
+      } else if (m.type === 'worldbook') {
+        openWorldbookManager(els.drawerStage, m.refId || '');
+      } else if (m.type === 'jailbreak') {
+        openDrawer(els.drawerSettings);
+        if (typeof switchSettingsTab === 'function') switchSettingsTab('llm');
+      } else if (m.type === 'background') {
+        openDrawer(els.drawerGallery);
+      } else if (m.type === 'plugin') {
+        setWorkshopActiveView('plugins');
+      }
+    });
+    actions.appendChild(jumpBtn);
+
+    if (m.online) {
+      const actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = m.hasUpdate ? 'primary-btn workshop-mini-btn workshop-update-all-btn' : 'secondary-btn workshop-mini-btn';
+      actBtn.disabled = isBusy;
+      actBtn.textContent = isBusy ? '处理中…' : (m.hasUpdate ? `更新至 v${m.remoteVer}` : '重装');
+      actBtn.addEventListener('click', () => installWorkshopPlazaItem(m.online));
+      actions.appendChild(actBtn);
+    }
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'secondary-btn workshop-mini-btn workshop-uninstall-btn';
+    delBtn.disabled = isBusy;
+    delBtn.textContent = '删除';
+    delBtn.addEventListener('click', () => {
+      uninstallWorkshopPlazaItem(m.online || { id: m.id, type: m.type, title: m.title });
+    });
+    actions.appendChild(delBtn);
+
+    card.appendChild(thumb);
+    card.appendChild(body);
+    card.appendChild(actions);
+    listEl.appendChild(card);
+  });
+}
+
+function renderWorkshopPluginsPane() {
+  const listEl = $('workshop-plugins-list');
+  const emptyEl = $('workshop-plugins-empty');
+  const countBadge = $('workshop-plugins-count');
+  const statusPill = $('workshop-plugins-status-pill');
+  const enabledCount = localPluginsCatalog.filter((p) => !isPluginDisabled(p.id)).length;
+  if (countBadge) countBadge.textContent = String(localPluginsCatalog.length);
+  if (statusPill) {
+    statusPill.textContent = `${enabledCount}/${localPluginsCatalog.length} 个已启用`;
+    statusPill.classList.remove('is-online', 'is-local', 'is-error');
+    statusPill.classList.add(enabledCount > 0 ? 'is-online' : 'is-local');
+  }
+  if (!listEl || !emptyEl) return;
+
+  if (!localPluginsCatalog.length) {
+    listEl.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+
+  emptyEl.classList.add('hidden');
+  listEl.innerHTML = '';
+  const cfg = ensureWorkshopState();
+  const onlinePlugins = (workshopPlazaRuntime.items || []).filter((it) => it.type === 'plugin');
+
+  localPluginsCatalog.forEach((p) => {
+    const disabled = isPluginDisabled(p.id);
+    const errMsg = registeredPluginErrors.get(p.id) || '';
+    const statusCls = errMsg ? 'is-error' : (disabled ? 'is-disabled' : 'is-active');
+    const statusTxt = errMsg ? '运行异常' : (disabled ? '已禁用' : '运行中');
+
+    const quickBtns = [];
+    registeredQuickButtons.forEach((b) => {
+      if (b.pluginId === p.id) quickBtns.push(b.label);
+    });
+
+    const matchedOnline = onlinePlugins.find((it) => {
+      const rec = cfg.installedRecords?.[it.id];
+      return String(it.id).toLowerCase() === String(p.id).toLowerCase()
+        || (rec && rec.type === 'plugin' && String(rec.refId || '').toLowerCase() === String(p.id).toLowerCase());
+    }) || null;
+    const fromWorkshop = Boolean(matchedOnline) || (cfg.installedIds || []).some((wid) => {
+      const rec = cfg.installedRecords?.[wid];
+      return rec && rec.type === 'plugin' && String(rec.refId || '').toLowerCase() === String(p.id).toLowerCase();
+    });
+    const hasUpdate = matchedOnline
+      ? (hasWorkshopItemUpdate(matchedOnline, cfg)
+        || compareWorkshopSemver(matchedOnline.version || '1.0.0', p.version || '1.0.0') > 0)
+      : false;
+
+    const card = document.createElement('article');
+    card.className = `workshop-plugin-card${disabled ? ' is-disabled' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'workshop-mine-card-head';
+    head.innerHTML = `
+      <div class="workshop-mine-title-group">
+        <span class="workshop-card-tag">◈ 扩展插件</span>
+        <h4 class="workshop-mine-title">${escapeHtmlText(p.name || p.id)}</h4>
+        <code class="workshop-mine-id">${escapeHtmlText(p.id)}</code>
+        <span class="workshop-mine-id">v${escapeHtmlText(p.version || '1.0.0')}</span>
+        ${fromWorkshop ? '<span class="workshop-card-tag">来源：创意工坊</span>' : '<span class="workshop-mine-id">本地目录</span>'}
+      </div>
+      <span class="workshop-plugin-status ${statusCls}">${statusTxt}</span>
+    `;
+
+    const desc = document.createElement('div');
+    desc.className = 'workshop-mine-meta';
+    desc.textContent = `作者：${p.author || '本地'}${p.description ? ` · ${p.description}` : ''}`;
+
+    card.appendChild(head);
+    card.appendChild(desc);
+
+    if (quickBtns.length) {
+      const chips = document.createElement('div');
+      chips.className = 'workshop-plugin-chips';
+      quickBtns.forEach((lbl) => {
+        const sp = document.createElement('span');
+        sp.className = 'workshop-card-tag';
+        sp.textContent = `快捷入口：${lbl}`;
+        chips.appendChild(sp);
+      });
+      card.appendChild(chips);
+    }
+
+    if (errMsg) {
+      const errBox = document.createElement('div');
+      errBox.className = 'workshop-plugin-error-box';
+      errBox.textContent = `报错详情：${errMsg}`;
+      card.appendChild(errBox);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'workshop-mine-actions';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = disabled ? 'primary-btn workshop-mini-btn' : 'secondary-btn workshop-mini-btn';
+    toggleBtn.textContent = disabled ? '启用插件' : '禁用插件';
+    toggleBtn.addEventListener('click', () => toggleLocalPluginEnabled(p));
+    actions.appendChild(toggleBtn);
+
+    if (hasUpdate && matchedOnline) {
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'primary-btn workshop-mini-btn workshop-update-all-btn';
+      upBtn.textContent = `更新至 v${matchedOnline.version}`;
+      upBtn.addEventListener('click', () => installWorkshopPlazaItem(matchedOnline));
+      actions.appendChild(upBtn);
+    }
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'secondary-btn workshop-mini-btn workshop-uninstall-btn';
+    delBtn.textContent = '删除插件';
+    delBtn.addEventListener('click', () => deleteLocalPluginCompletely(p));
+    actions.appendChild(delBtn);
+
+    card.appendChild(actions);
+    listEl.appendChild(card);
+  });
+}
+
+function renderWorkshopMineList() {
+  const listEl = $('workshop-mine-list');
+  const emptyEl = $('workshop-mine-empty');
+  const mineBadge = $('workshop-mine-count');
+  const cfg = ensureWorkshopState();
+  const subs = Array.isArray(cfg.mySubmissions) ? cfg.mySubmissions : [];
+  if (mineBadge) mineBadge.textContent = String(subs.length);
+  if (!listEl || !emptyEl) return;
+
+  if (!subs.length) {
+    listEl.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+
+  emptyEl.classList.add('hidden');
+  listEl.innerHTML = '';
+  const onlineItems = Array.isArray(workshopPlazaRuntime.items) ? workshopPlazaRuntime.items : [];
+
+  subs.forEach((rec) => {
+    const meta = WORKSHOP_CAT_META[rec.type] || { label: rec.type || '作品', icon: '✦' };
+    const online = onlineItems.find((it) => String(it.id).toLowerCase() === String(rec.id).toLowerCase());
+
+    let statusText = rec.prNumber ? `审核中 · PR #${rec.prNumber}` : '审核中';
+    let statusClass = 'is-pending';
+    if (online) {
+      const cmp = compareWorkshopSemver(rec.version || '1.0.0', online.version || '1.0.0');
+      if (cmp > 0) {
+        statusText = `更新审核中 · v${online.version || '1.0.0'} → v${rec.version}`;
+        statusClass = 'is-pending';
+      } else {
+        statusText = `已上架 · v${online.version || '1.0.0'}`;
+        statusClass = 'is-live';
+      }
+    }
+
+    const card = document.createElement('article');
+    card.className = 'workshop-mine-card';
+
+    const head = document.createElement('div');
+    head.className = 'workshop-mine-card-head';
+    head.innerHTML = `
+      <div class="workshop-mine-title-group">
+        <span class="workshop-card-tag">${escapeHtmlText(meta.icon)} ${escapeHtmlText(meta.label)}</span>
+        <h4 class="workshop-mine-title">${escapeHtmlText(online?.title || rec.title || rec.id)}</h4>
+        <code class="workshop-mine-id">${escapeHtmlText(rec.id)}</code>
+      </div>
+      <span class="workshop-mine-status ${statusClass}">${escapeHtmlText(statusText)}</span>
+    `;
+
+    const info = document.createElement('div');
+    info.className = 'workshop-mine-meta';
+    info.textContent = `署名：${rec.author || '未知'} · 最新记录：v${rec.version || '1.0.0'} · 更新日期：${rec.updatedAt || rec.submittedAt || '—'}${rec.editKey ? ' · 已绑定本机密钥' : ' · 无密钥（需人工核验）'}`;
+
+    const actions = document.createElement('div');
+    actions.className = 'workshop-mine-actions';
+
+    const updateBtn = document.createElement('button');
+    updateBtn.type = 'button';
+    updateBtn.className = 'primary-btn workshop-mini-btn';
+    updateBtn.textContent = '发布新版本';
+    updateBtn.addEventListener('click', () => {
+      playChime('select');
+      openWorkshopUpdateModal(rec, online || null);
+    });
+    actions.appendChild(updateBtn);
+
+    if (rec.editKey) {
+      const copyKeyBtn = document.createElement('button');
+      copyKeyBtn.type = 'button';
+      copyKeyBtn.className = 'secondary-btn workshop-mini-btn';
+      copyKeyBtn.textContent = '复制密钥';
+      copyKeyBtn.addEventListener('click', (e) => {
+        const backup = `id:${rec.id}\neditKey:${rec.editKey}`;
+        copyTextToClipboard(backup, `已复制「${rec.title || rec.id}」的更新密钥（换电脑认领用）`, e.currentTarget);
+      });
+      actions.appendChild(copyKeyBtn);
+    }
+
+    if (rec.prUrl) {
+      const prBtn = document.createElement('button');
+      prBtn.type = 'button';
+      prBtn.className = 'secondary-btn workshop-mini-btn';
+      prBtn.textContent = rec.prNumber ? `查看 PR #${rec.prNumber}` : '查看 PR';
+      prBtn.addEventListener('click', async () => {
+        try {
+          await fetch('/api/open-url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: rec.prUrl }),
+          });
+        } catch {
+          window.open(rec.prUrl, '_blank', 'noopener');
+        }
+      });
+      actions.appendChild(prBtn);
+    }
+
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'secondary-btn workshop-mini-btn workshop-uninstall-btn';
+    rmBtn.textContent = '移除记录';
+    rmBtn.title = '仅从本机「我的投稿」列表中移除，不影响已上架作品';
+    rmBtn.addEventListener('click', () => {
+      const c = ensureWorkshopState();
+      c.mySubmissions = c.mySubmissions.filter((x) => x.id !== rec.id);
+      saveState();
+      flushStateToDisk();
+      renderWorkshopMineList();
+      showLogoToast(`已从本机列表移除「${rec.title || rec.id}」`);
+    });
+    actions.appendChild(rmBtn);
+
+    card.appendChild(head);
+    card.appendChild(info);
+    card.appendChild(actions);
+    listEl.appendChild(card);
+  });
+}
+
 function renderWorkshopPlazaGrid() {
   const grid = $('workshop-plaza-grid');
   const emptyBox = $('workshop-plaza-empty');
   const countBadge = $('workshop-plaza-count');
+  const mineBadge = $('workshop-mine-count');
+  const updateAllBtn = $('btn-workshop-update-all');
   const metaEl = $('workshop-source-meta');
   if (!grid || !emptyBox) return;
 
   const cfg = ensureWorkshopState();
   const allItems = Array.isArray(workshopPlazaRuntime.items) ? workshopPlazaRuntime.items : [];
   if (countBadge) countBadge.textContent = String(allItems.length);
+  if (mineBadge) mineBadge.textContent = String((cfg.mySubmissions || []).length);
+  if ($('workshop-installed-count')) $('workshop-installed-count').textContent = String((cfg.installedIds || []).length);
+  if ($('workshop-plugins-count')) $('workshop-plugins-count').textContent = String(localPluginsCatalog.length);
+
+  const updatableItems = getWorkshopUpdatableItems();
+  if (updateAllBtn) {
+    updateAllBtn.classList.toggle('hidden', updatableItems.length === 0);
+    updateAllBtn.textContent = `全部更新 (${updatableItems.length})`;
+  }
 
   if (metaEl) {
     if (workshopPlazaRuntime.isLocalTemplate) {
@@ -26507,6 +27098,10 @@ function renderWorkshopPlazaGrid() {
     const meta = WORKSHOP_CAT_META[item.type] || { label: item.type, icon: '✦' };
     const isInstalled = cfg.installedIds.includes(item.id);
     const isInstalling = workshopPlazaRuntime.installingIds.has(item.id);
+    const hasUpdate = hasWorkshopItemUpdate(item, cfg);
+    const installedRec = cfg.installedRecords?.[item.id] || null;
+    const installedVer = String(installedRec?.version || '1.0.0');
+    const remoteVer = String(item.version || '1.0.0');
 
     const card = document.createElement('article');
     card.className = 'workshop-card';
@@ -26536,8 +27131,8 @@ function renderWorkshopPlazaGrid() {
     cover.appendChild(typeBadge);
 
     const verBadge = document.createElement('span');
-    verBadge.className = 'workshop-card-ver-badge';
-    verBadge.textContent = `v${item.version || '1.0.0'}`;
+    verBadge.className = hasUpdate ? 'workshop-card-ver-badge has-update' : 'workshop-card-ver-badge';
+    verBadge.textContent = hasUpdate ? `v${installedVer} → v${remoteVer}` : `v${remoteVer}`;
     cover.appendChild(verBadge);
 
     const body = document.createElement('div');
@@ -26570,15 +27165,34 @@ function renderWorkshopPlazaGrid() {
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = isInstalled ? 'secondary-btn workshop-install-btn is-installed' : 'primary-btn workshop-install-btn';
+    if (hasUpdate) {
+      btn.className = 'primary-btn workshop-install-btn is-update-avail';
+    } else {
+      btn.className = isInstalled ? 'secondary-btn workshop-install-btn is-installed' : 'primary-btn workshop-install-btn';
+    }
     btn.disabled = isInstalling;
     btn.textContent = isInstalling
-      ? '正在下载并导入…'
-      : (isInstalled ? '已导入 ✓（点击重装）' : '一键下载并导入');
+      ? '正在处理…'
+      : hasUpdate
+        ? `一键更新至 v${remoteVer}`
+        : (isInstalled ? `已导入 v${installedVer} · 重装` : '一键下载并导入');
     btn.addEventListener('click', () => {
       installWorkshopPlazaItem(item);
     });
     footer.appendChild(btn);
+
+    if (isInstalled) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'secondary-btn workshop-uninstall-btn';
+      delBtn.disabled = isInstalling;
+      delBtn.textContent = '删除';
+      delBtn.title = '从本地彻底移除该已导入作品';
+      delBtn.addEventListener('click', () => {
+        uninstallWorkshopPlazaItem(item);
+      });
+      footer.appendChild(delBtn);
+    }
 
     body.appendChild(title);
     body.appendChild(metaRow);
@@ -26695,6 +27309,140 @@ async function fetchWorkshopPlazaIndex({ forceLocal = false, silent = false } = 
   }
 }
 
+async function removeWorkshopLocalResource(item, record) {
+  const itemType = record?.type || item?.type || '';
+  const refId = record?.refId ?? null;
+  const refName = String(record?.refName || item?.title || '').trim();
+  let removed = false;
+
+  if (itemType === 'plugin') {
+    const pid = String(refId || item?.id || '').trim();
+    if (pid) {
+      const res = await fetch('/api/workshop/uninstall-plugin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pluginId: pid }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || '删除本地插件目录失败');
+      }
+      removed = Boolean(data.removed);
+      await reloadLocalPlugins({ silent: true });
+    }
+  } else if (itemType === 'character') {
+    const before = (state.characters || []).length;
+    let target = refId ? (state.characters || []).find((c) => c.id === refId) : null;
+    if (!target && refName) {
+      target = (state.characters || []).find((c) => c.id !== 'nekostage-official' && (c.name === refName || refName.includes(c.name)));
+    }
+    if (target && target.id !== 'nekostage-official') {
+      state.characters = state.characters.filter((c) => c.id !== target.id);
+      if (state.activeCharId === target.id) {
+        const fb = state.characters[0];
+        state.activeCharId = fb?.id || 'nekostage-official';
+        state.charName = fb?.name || '猫猫';
+      }
+      if (state.director && Array.isArray(state.director.onstage)) {
+        state.director.onstage = state.director.onstage.filter((a) => a && a.charId !== target.id);
+      }
+      removed = state.characters.length < before;
+      renderCharacters();
+      syncChrome();
+      renderEmotionBar();
+      setEmotion(state.currentEmotion, false);
+    }
+  } else if (itemType === 'worldbook') {
+    const wb = ensureWorldbookState();
+    const before = wb.books.length;
+    let idx = refId ? wb.books.findIndex((b) => b.id === refId) : -1;
+    if (idx < 0 && refName) {
+      idx = wb.books.findIndex((b) => b.name === refName || b.name === `${refName}.json`);
+    }
+    if (idx >= 0) {
+      wb.books.splice(idx, 1);
+      removed = wb.books.length < before;
+      syncWorldbookSummaryUI();
+      if (typeof renderWorldbookDrawer === 'function' && els.drawerWorldbook && !els.drawerWorldbook.classList.contains('hidden')) {
+        renderWorldbookDrawer();
+      }
+    }
+  } else if (itemType === 'jailbreak') {
+    const jb = ensureJailbreakState();
+    const before = jb.customPresets.length;
+    let idx = refId ? jb.customPresets.findIndex((p) => p.id === refId) : -1;
+    if (idx < 0 && refName) {
+      idx = jb.customPresets.findIndex((p) => p.name === refName);
+    }
+    if (idx >= 0) {
+      const removedPreset = jb.customPresets.splice(idx, 1)[0];
+      removed = jb.customPresets.length < before;
+      if (jb.presetId === removedPreset.id) {
+        const fb = BUILTIN_JAILBREAK_PRESETS[0];
+        jb.presetId = fb.id;
+        jb.systemPrompt = fb.systemPrompt;
+        jb.postHistoryPrompt = fb.postHistoryPrompt;
+      }
+      syncJailbreakUI();
+    }
+  } else if (itemType === 'background') {
+    if (!Array.isArray(state.bgGalleryList)) state.bgGalleryList = [];
+    const before = state.bgGalleryList.length;
+    let idx = refId != null ? state.bgGalleryList.findIndex((b) => String(b.id) === String(refId)) : -1;
+    if (idx < 0 && refName) {
+      idx = state.bgGalleryList.findIndex((b) => b.title === refName);
+    }
+    if (idx >= 0) {
+      const removedBg = state.bgGalleryList.splice(idx, 1)[0];
+      removed = state.bgGalleryList.length < before;
+      if (removedBg && state.bgDataUrl === removedBg.dataUrl) {
+        state.bgDataUrl = '';
+      }
+      if (removedBg && state.titleBgDataUrl === removedBg.dataUrl) {
+        state.titleBgDataUrl = '';
+      }
+      syncChrome();
+      renderGallery();
+    }
+  }
+  return removed;
+}
+
+async function uninstallWorkshopPlazaItem(item) {
+  if (!item || workshopPlazaRuntime.installingIds.has(item.id)) return;
+  const cfg = ensureWorkshopState();
+  workshopPlazaRuntime.installingIds.add(item.id);
+  renderWorkshopPlazaGrid();
+  playChime('hover');
+
+  try {
+    const record = cfg.installedRecords?.[item.id] || null;
+    const removed = await removeWorkshopLocalResource(item, record);
+    cfg.installedIds = cfg.installedIds.filter((id) => id !== item.id);
+    if (cfg.installedRecords && item.id in cfg.installedRecords) {
+      delete cfg.installedRecords[item.id];
+    }
+    saveState();
+    flushStateToDisk();
+    renderWorkshopInstalledPane();
+    renderWorkshopPluginsPane();
+    playChime('select');
+    showLogoToast(removed
+      ? `✓ 已删除已导入作品「${item.title}」`
+      : `✓ 已从已导入列表移除「${item.title}」`);
+  } catch (err) {
+    if (typeof reportUserError === 'function') {
+      reportUserError('创意工坊', err);
+    } else {
+      showLogoToast(`删除「${item.title}」失败：${err.message}`);
+    }
+  } finally {
+    workshopPlazaRuntime.installingIds.delete(item.id);
+    renderWorkshopPlazaGrid();
+    renderWorkshopInstalledPane();
+  }
+}
+
 async function installWorkshopPlazaItem(item) {
   if (!item || workshopPlazaRuntime.installingIds.has(item.id)) return;
   const cfg = ensureWorkshopState();
@@ -26720,33 +27468,50 @@ async function installWorkshopPlazaItem(item) {
       throw new Error(data?.error || '资源下载失败');
     }
 
+    // 重装非插件类型时先清掉此前记录的旧副本，避免堆叠重复项
+    const prevRec = cfg.installedRecords?.[item.id];
+    if (prevRec && item.type !== 'plugin') {
+      try {
+        await removeWorkshopLocalResource(item, prevRec);
+      } catch {}
+    }
+
+    let nextRecord = { type: item.type, refId: null, refName: item.title || item.id };
+
     if (item.type === 'plugin') {
       await reloadLocalPlugins({ silent: true });
+      nextRecord = { type: 'plugin', refId: data.pluginId || item.id, refName: item.title || item.id };
       showLogoToast(`✓ 已安装并热加载插件「${item.title}」`);
     } else if (item.type === 'character') {
       const file = base64ToFile(data.dataBase64, data.filename || `${item.id}.json`, data.mimeType || 'application/json');
       const created = await importCharacterFile(file);
+      nextRecord = { type: 'character', refId: created?.id || null, refName: created?.name || item.title };
       renderCharacters();
       showLogoToast(`✓ 已导入角色卡「${created?.name || item.title}」，可前往角色工坊启用`);
     } else if (item.type === 'worldbook') {
       const file = base64ToFile(data.dataBase64, data.filename || `${item.id}.json`, data.mimeType || 'application/json');
-      await importWorldbookFiles([file], { openManagerAfter: false });
+      const importedBooks = await importWorldbookFiles([file], { openManagerAfter: false });
+      const firstBook = Array.isArray(importedBooks) ? importedBooks[0] : null;
+      nextRecord = { type: 'worldbook', refId: firstBook?.id || null, refName: firstBook?.name || item.title };
       syncWorldbookSummaryUI();
       showLogoToast(`✓ 已导入酒馆世界书「${item.title}」`);
     } else if (item.type === 'jailbreak') {
       const file = base64ToFile(data.dataBase64, data.filename || `${item.id}.json`, data.mimeType || 'application/json');
-      await importJailbreakFromFile(file, { persistImmediately: true, enableAfter: true });
+      const importedJb = await importJailbreakFromFile(file, { persistImmediately: true, enableAfter: true });
+      nextRecord = { type: 'jailbreak', refId: importedJb?.id || null, refName: importedJb?.name || item.title };
     } else if (item.type === 'background') {
       const mime = data.mimeType || 'image/png';
       const dataUrl = `data:${mime};base64,${data.dataBase64}`;
       const boundFx = item.fx && item.fx !== 'auto' ? item.fx : 'sunbeam';
       if (!Array.isArray(state.bgGalleryList)) state.bgGalleryList = [];
+      const bgId = Date.now() + Math.random();
       state.bgGalleryList.unshift({
-        id: Date.now() + Math.random(),
+        id: bgId,
         title: item.title || data.filename || '社区场景背景',
         dataUrl,
         fx: boundFx,
       });
+      nextRecord = { type: 'background', refId: bgId, refName: item.title || data.filename || '社区场景背景' };
       state.bgDataUrl = dataUrl;
       state.bgEffect = boundFx;
       saveState();
@@ -26756,11 +27521,19 @@ async function installWorkshopPlazaItem(item) {
       showLogoToast(`✓ 已导入场景背景「${item.title}」并同步收入图片鉴赏`);
     }
 
+    cfg.installedRecords[item.id] = {
+      ...nextRecord,
+      version: String(item.version || '1.0.0'),
+      updatedAt: String(item.updatedAt || ''),
+    };
     if (!cfg.installedIds.includes(item.id)) {
       cfg.installedIds.push(item.id);
-      saveState();
-      flushStateToDisk();
     }
+    saveState();
+    flushStateToDisk();
+    renderWorkshopInstalledPane();
+    renderWorkshopPluginsPane();
+    if (workshopPlazaRuntime.activeView === 'mine') renderWorkshopMineList();
     playChime('select');
   } catch (err) {
     if (typeof reportUserError === 'function') {
@@ -26771,13 +27544,24 @@ async function installWorkshopPlazaItem(item) {
   } finally {
     workshopPlazaRuntime.installingIds.delete(item.id);
     renderWorkshopPlazaGrid();
+    renderWorkshopInstalledPane();
   }
 }
 
 function onWorkshopDrawerOpened() {
   syncWorkshopSourceInputs();
+  const cfg = ensureWorkshopState();
+  if ($('workshop-mine-count')) $('workshop-mine-count').textContent = String((cfg.mySubmissions || []).length);
+  if ($('workshop-installed-count')) $('workshop-installed-count').textContent = String((cfg.installedIds || []).length);
+  if ($('workshop-plugins-count')) $('workshop-plugins-count').textContent = String(localPluginsCatalog.length);
   if (!workshopPlazaRuntime.loadedOnce && !workshopPlazaRuntime.loading) {
     fetchWorkshopPlazaIndex({ silent: true });
+  } else if (workshopPlazaRuntime.activeView === 'mine') {
+    renderWorkshopMineList();
+  } else if (workshopPlazaRuntime.activeView === 'installed') {
+    renderWorkshopInstalledPane();
+  } else if (workshopPlazaRuntime.activeView === 'plugins') {
+    renderWorkshopPluginsPane();
   } else {
     renderWorkshopPlazaGrid();
   }
@@ -26890,6 +27674,1105 @@ function initWorkshopPlaza() {
   $('btn-workshop-copy-qqgroup')?.addEventListener('click', (e) => {
     const groupNo = workshopPlazaRuntime.sourceMeta?.qqGroup || '790619623';
     copyTextToClipboard(groupNo, `已复制用户交流 QQ 群号：${groupNo}`, e.currentTarget);
+  });
+
+  $('workshop-view-tabs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-workshop-view]');
+    if (!btn) return;
+    playChime('hover');
+    setWorkshopActiveView(btn.dataset.workshopView);
+  });
+
+  $('workshop-installed-cat-pills')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-installed-cat]');
+    if (!btn) return;
+    workshopPlazaRuntime.installedCat = btn.dataset.installedCat || 'all';
+    document.querySelectorAll('#workshop-installed-cat-pills .workshop-cat-pill').forEach((el) => {
+      el.classList.toggle('active', el === btn);
+    });
+    playChime('hover');
+    renderWorkshopInstalledPane();
+  });
+
+  $('btn-workshop-installed-go-plaza')?.addEventListener('click', () => {
+    playChime('hover');
+    setWorkshopActiveView('plaza');
+  });
+
+  $('btn-workshop-installed-update-all')?.addEventListener('click', async () => {
+    const list = getWorkshopUpdatableItems();
+    if (!list.length) return;
+    const btn = $('btn-workshop-installed-update-all');
+    if (btn) btn.disabled = true;
+    playChime('select');
+    let done = 0;
+    for (const item of list) {
+      await installWorkshopPlazaItem(item);
+      done += 1;
+    }
+    if (btn) btn.disabled = false;
+    renderWorkshopInstalledPane();
+    showLogoToast(`✓ 已完成 ${done} 项已导入作品的版本更新`);
+  });
+
+  $('btn-workshop-plugins-reload')?.addEventListener('click', () => {
+    playChime('select');
+    reloadLocalPlugins({ silent: false });
+  });
+
+  $('btn-workshop-plugins-sample')?.addEventListener('click', () => {
+    $('btn-plugins-create-sample')?.click();
+  });
+
+  $('btn-workshop-plugins-open-dir')?.addEventListener('click', () => {
+    $('btn-plugins-open-dir')?.click();
+  });
+
+  $('btn-workshop-plugins-submit')?.addEventListener('click', () => {
+    playChime('select');
+    openWorkshopSubmitModal('plugin');
+  });
+
+  $('btn-workshop-update-all')?.addEventListener('click', async () => {
+    const list = getWorkshopUpdatableItems();
+    if (!list.length) return;
+    const btn = $('btn-workshop-update-all');
+    if (btn) btn.disabled = true;
+    playChime('select');
+    let done = 0;
+    for (const item of list) {
+      await installWorkshopPlazaItem(item);
+      done += 1;
+    }
+    if (btn) btn.disabled = false;
+    showLogoToast(`✓ 已完成 ${done} 项已导入作品的版本更新`);
+  });
+
+  $('btn-workshop-claim-toggle')?.addEventListener('click', () => {
+    $('workshop-claim-panel')?.classList.toggle('hidden');
+  });
+
+  $('btn-workshop-mine-new')?.addEventListener('click', () => {
+    playChime('select');
+    openWorkshopSubmitModal('character');
+  });
+
+  $('btn-workshop-claim-save')?.addEventListener('click', () => {
+    let rawId = ($('input-workshop-claim-id')?.value || '').trim();
+    let rawKey = ($('input-workshop-claim-key')?.value || '').trim();
+    if (/id\s*:/i.test(rawKey) || /editkey\s*:/i.test(rawKey)) {
+      const idM = rawKey.match(/id\s*:\s*([A-Za-z0-9_-]+)/i);
+      const keyM = rawKey.match(/editKey\s*:\s*([A-Za-z0-9_-]+)/i);
+      if (idM && !rawId) rawId = idM[1];
+      if (keyM) rawKey = keyM[1];
+    }
+    if (!rawId) {
+      showLogoToast('请输入要认领的作品 ID');
+      return;
+    }
+    if (rawKey && (rawKey.length < 12 || /\s/.test(rawKey))) {
+      showLogoToast('编辑密钥格式不正确（至少 12 位且不含空格）');
+      return;
+    }
+    const online = (workshopPlazaRuntime.items || []).find((it) => String(it.id).toLowerCase() === rawId.toLowerCase());
+    const cfg = ensureWorkshopState();
+    const today = new Date().toISOString().slice(0, 10);
+    const existingIdx = cfg.mySubmissions.findIndex((x) => String(x.id).toLowerCase() === rawId.toLowerCase());
+    const record = {
+      id: online?.id || rawId,
+      type: online?.type || (existingIdx >= 0 ? cfg.mySubmissions[existingIdx].type : 'character'),
+      title: online?.title || (existingIdx >= 0 ? cfg.mySubmissions[existingIdx].title : rawId),
+      author: online?.author || (existingIdx >= 0 ? cfg.mySubmissions[existingIdx].author : (cfg.lastAuthor || '')),
+      version: online?.version || (existingIdx >= 0 ? cfg.mySubmissions[existingIdx].version : '1.0.0'),
+      prNumber: existingIdx >= 0 ? cfg.mySubmissions[existingIdx].prNumber : 0,
+      prUrl: existingIdx >= 0 ? cfg.mySubmissions[existingIdx].prUrl : '',
+      submittedAt: existingIdx >= 0 ? cfg.mySubmissions[existingIdx].submittedAt : today,
+      updatedAt: online?.updatedAt || today,
+      editKey: rawKey || (existingIdx >= 0 ? cfg.mySubmissions[existingIdx].editKey : ''),
+    };
+    if (existingIdx >= 0) {
+      cfg.mySubmissions[existingIdx] = record;
+    } else {
+      cfg.mySubmissions.unshift(record);
+    }
+    saveState();
+    flushStateToDisk();
+    if ($('input-workshop-claim-id')) $('input-workshop-claim-id').value = '';
+    if ($('input-workshop-claim-key')) $('input-workshop-claim-key').value = '';
+    $('workshop-claim-panel')?.classList.add('hidden');
+    renderWorkshopMineList();
+    showLogoToast(`✓ 已认领作品「${record.title}」的更新管理记录`);
+    playChime('select');
+  });
+
+  $('btn-workshop-top-submit')?.addEventListener('click', () => {
+    playChime('select');
+    const initCat = workshopPlazaRuntime.activeCat !== 'all' ? workshopPlazaRuntime.activeCat : 'character';
+    openWorkshopSubmitModal(initCat);
+  });
+  $('btn-workshop-open-submit')?.addEventListener('click', () => {
+    playChime('select');
+    const initCat = workshopPlazaRuntime.activeCat !== 'all' ? workshopPlazaRuntime.activeCat : 'character';
+    openWorkshopSubmitModal(initCat);
+  });
+  initWorkshopSubmitModal();
+}
+
+// ==================== 创意工坊一键免登投稿弹窗 ====================
+const workshopSubmitState = {
+  bound: false,
+  mode: 'create', // 'create' | 'update'
+  targetId: '',
+  editKey: '',
+  type: 'character',
+  sourceMode: 'library',
+  submitting: false,
+  installedPlugins: [],
+  pluginsLoaded: false,
+  libItems: [],
+  externalFiles: [],
+  previewFile: null,
+  previewObjectUrl: '',
+  lastPrUrl: '',
+};
+
+function uint8ArrayToBase64(bytes) {
+  const CHUNK = 0x8000;
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+
+function resolveWorkshopSubmitGatewayUrl() {
+  const cfg = ensureWorkshopState();
+  const overrideUrl = (cfg.submitApiUrl || '').trim();
+  if (overrideUrl) return overrideUrl;
+  const fromMeta = (workshopPlazaRuntime.sourceMeta?.submitApiUrl || '').trim();
+  if (fromMeta) return fromMeta;
+  const repo = (cfg.repo || WORKSHOP_DEFAULT_REPO).trim().toLowerCase();
+  if (!cfg.customIndexUrl && repo === WORKSHOP_DEFAULT_REPO.toLowerCase()) {
+    return WORKSHOP_DEFAULT_SUBMIT_API_URL;
+  }
+  return '';
+}
+
+function syncWorkshopSubmitGatewayStatus() {
+  const pill = $('workshop-submit-gateway-pill');
+  const inp = $('input-workshop-submit-url');
+  const cfg = ensureWorkshopState();
+  if (inp && document.activeElement !== inp) {
+    inp.value = cfg.submitApiUrl || '';
+  }
+  const resolved = resolveWorkshopSubmitGatewayUrl();
+  if (!pill) return;
+  pill.classList.remove('is-online', 'is-local', 'is-error');
+  if (resolved) {
+    const isCustom = Boolean((cfg.submitApiUrl || '').trim());
+    if (isCustom) {
+      let hostLabel = resolved;
+      try {
+        hostLabel = new URL(resolved).host;
+      } catch {
+        hostLabel = resolved.slice(0, 32);
+      }
+      pill.textContent = `自定义网关 · ${hostLabel}`;
+    } else {
+      pill.textContent = '官方直传网关 · 已就绪';
+    }
+    pill.classList.add('is-online');
+  } else {
+    pill.textContent = '未配置直传网关（可填地址或导出投稿包）';
+    pill.classList.add('is-local');
+  }
+}
+
+function setWorkshopSubmitResult(kind, htmlContent, prUrl = '') {
+  const box = $('workshop-submit-result');
+  if (!box) return;
+  workshopSubmitState.lastPrUrl = prUrl || '';
+  if (!kind) {
+    box.classList.add('hidden');
+    box.classList.remove('is-ok', 'is-error');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden', 'is-ok', 'is-error');
+  box.classList.add(kind === 'ok' ? 'is-ok' : 'is-error');
+  box.innerHTML = htmlContent;
+  const openBtn = $('btn-workshop-submit-open-pr');
+  if (openBtn && prUrl) {
+    openBtn.addEventListener('click', async () => {
+      try {
+        await fetch('/api/open-url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: prUrl }),
+        });
+      } catch {
+        window.open(prUrl, '_blank', 'noopener');
+      }
+    });
+  }
+}
+
+let pendingDeleteCharId = '';
+
+function openDeleteCharConfirmModal(ch) {
+  const modal = $('delete-char-confirm-modal');
+  if (!modal || !ch || ch.id === 'nekostage-official') return;
+  pendingDeleteCharId = ch.id;
+  const desc = $('del-char-modal-desc');
+  if (desc) {
+    desc.textContent = `确定要永久删除角色「${ch.name || '未命名角色'}」吗？该角色的立绘、装扮配置、互动热区与专属人设都将被移除，且无法撤销。`;
+  }
+  uiReveal(modal);
+  playChime('modal_open');
+}
+
+function closeDeleteCharConfirmModal() {
+  pendingDeleteCharId = '';
+  const modal = $('delete-char-confirm-modal');
+  if (!modal) return;
+  playChime('modal_close');
+  uiDismiss(modal, { duration: 195 });
+}
+
+function confirmDeleteCharAction() {
+  const targetId = pendingDeleteCharId || charEditorDraft?.id || '';
+  if (!targetId || targetId === 'nekostage-official') {
+    closeDeleteCharConfirmModal();
+    return;
+  }
+  const targetChar = (state.characters || []).find((c) => c.id === targetId);
+  const removedName = targetChar?.name || charEditorDraft?.name || '该角色';
+  state.characters = (state.characters || []).filter((c) => c.id !== targetId);
+  if (state.activeCharId === targetId) {
+    const fb = state.characters[0];
+    state.activeCharId = fb?.id || 'nekostage-official';
+    state.charName = fb?.name || '猫猫';
+  }
+  if (state.director && Array.isArray(state.director.onstage)) {
+    state.director.onstage = state.director.onstage.filter((a) => a && a.charId !== targetId);
+  }
+  saveState();
+  flushStateToDisk();
+  renderCharacters();
+  syncChrome();
+  renderEmotionBar();
+  setEmotion(state.currentEmotion, false);
+  closeDeleteCharConfirmModal();
+  showLogoToast(`已删除角色「${removedName}」`);
+  if (charEditorReturnTarget === 'characters') {
+    openDrawer(els.drawerCharacters);
+  } else {
+    openCharEditor(state.activeCharId || state.characters[0]?.id || null, null);
+  }
+}
+
+function setWorkshopSubmitPreviewVisual(src, label = '') {
+  const box = $('workshop-submit-preview-box');
+  const clearBtn = $('btn-workshop-submit-clear-preview');
+  if (!box) return;
+  if (src) {
+    box.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = label || '封面预览';
+    box.appendChild(img);
+  } else {
+    box.innerHTML = `<div class="workshop-submit-preview-placeholder"><svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="8" width="36" height="32" rx="6"></rect><circle cx="18" cy="20" r="3.5"></circle><path d="M9 35l10-10 7 7 5-5 8 8"></path></svg><span>${escapeHtmlText(label || '选择作品或上传封面后预览')}</span></div>`;
+  }
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !workshopSubmitState.previewFile);
+  }
+}
+
+function clearWorkshopSubmitPreviewFile() {
+  if (workshopSubmitState.previewObjectUrl) {
+    try { URL.revokeObjectURL(workshopSubmitState.previewObjectUrl); } catch {}
+    workshopSubmitState.previewObjectUrl = '';
+  }
+  workshopSubmitState.previewFile = null;
+  const inp = $('input-workshop-submit-preview');
+  if (inp) inp.value = '';
+  refreshWorkshopSubmitAutoPreview();
+}
+
+function getSelectedWorkshopLibEntry() {
+  const sel = $('select-workshop-submit-lib');
+  const val = sel?.value || '';
+  return workshopSubmitState.libItems.find((x) => x.key === val) || null;
+}
+
+function refreshWorkshopSubmitAutoPreview() {
+  if (workshopSubmitState.previewFile && workshopSubmitState.previewObjectUrl) {
+    setWorkshopSubmitPreviewVisual(workshopSubmitState.previewObjectUrl, workshopSubmitState.previewFile.name);
+    return;
+  }
+  if (workshopSubmitState.sourceMode === 'file') {
+    const first = workshopSubmitState.externalFiles[0];
+    if (first && /\.(png|jpe?g|webp|svg)$/i.test(first.name)) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (!workshopSubmitState.previewFile && typeof reader.result === 'string') {
+          setWorkshopSubmitPreviewVisual(reader.result, first.name);
+        }
+      };
+      reader.readAsDataURL(first);
+      return;
+    }
+    setWorkshopSubmitPreviewVisual('', '可另选自定义封面图');
+    return;
+  }
+  const entry = getSelectedWorkshopLibEntry();
+  if (entry && entry.previewSrc) {
+    setWorkshopSubmitPreviewVisual(entry.previewSrc, entry.label);
+  } else {
+    setWorkshopSubmitPreviewVisual('', '选择作品或上传封面后预览');
+  }
+}
+
+async function ensureWorkshopSubmitPluginsLoaded() {
+  if (workshopSubmitState.pluginsLoaded) return workshopSubmitState.installedPlugins;
+  try {
+    const res = await fetch('/api/plugins/list');
+    const data = await res.json();
+    if (data?.ok && Array.isArray(data.plugins)) {
+      workshopSubmitState.installedPlugins = data.plugins;
+    }
+  } catch {
+    workshopSubmitState.installedPlugins = [];
+  }
+  workshopSubmitState.pluginsLoaded = true;
+  return workshopSubmitState.installedPlugins;
+}
+
+function isDefaultOfficialAvatarFallback(src) {
+  const s = String(src || '').trim().toLowerCase();
+  if (!s) return true;
+  return s.includes('assets/scenes/gemini_avatar') || s.includes('assets/sprites/neko_') || s.includes('assets/logo.png');
+}
+
+function trimDescCleanly(rawText, maxLen = 300) {
+  const text = String(rawText || '').replace(/\s+/g, ' ').trim();
+  if (text.length <= maxLen) return text;
+  const sliced = text.slice(0, maxLen);
+  const lastBreak = Math.max(
+    sliced.lastIndexOf('。'),
+    sliced.lastIndexOf('！'),
+    sliced.lastIndexOf('？'),
+    sliced.lastIndexOf('. '),
+    sliced.lastIndexOf('；')
+  );
+  if (lastBreak >= Math.floor(maxLen * 0.45)) {
+    return sliced.slice(0, lastBreak + 1).trim();
+  }
+  return sliced.slice(0, maxLen - 1).trim() + '…';
+}
+
+function collectWorkshopLibEntries(type) {
+  const list = [];
+  if (type === 'character') {
+    (state.characters || []).forEach((ch) => {
+      if (!ch || !ch.id) return;
+      const sp = ch.sprites || {};
+      const rawPreview = sp.neutral || Object.values(sp)[0] || ch.avatar || '';
+      const isOfficial = ch.id === 'nekostage-official' || Boolean(ch.builtin);
+      const previewSrc = (!isOfficial && isDefaultOfficialAvatarFallback(rawPreview)) ? '' : rawPreview;
+      list.push({
+        key: ch.id,
+        label: `${ch.name || '未命名角色'}${isOfficial ? '（官方预设）' : ''}`,
+        title: ch.name || '未命名角色',
+        desc: trimDescCleanly(ch.desc || '', 300),
+        tags: Array.isArray(ch.tags) ? ch.tags.join(', ') : '',
+        previewSrc,
+        data: ch,
+      });
+    });
+  } else if (type === 'worldbook') {
+    const wb = ensureWorldbookState();
+    (wb.books || []).forEach((book) => {
+      if (!book || !book.id) return;
+      list.push({
+        key: book.id,
+        label: `${book.name || '未命名世界书'}（${(book.entries || []).length} 条）`,
+        title: book.name || '未命名世界书',
+        desc: book.description || `包含 ${(book.entries || []).length} 条世界观词条的酒馆世界书。`,
+        tags: '酒馆世界书',
+        previewSrc: '',
+        data: book,
+      });
+    });
+  } else if (type === 'jailbreak') {
+    const all = getAllJailbreakPresets();
+    const sorted = [...all].sort((a, b) => Number(Boolean(a.builtin)) - Number(Boolean(b.builtin)));
+    sorted.forEach((p) => {
+      list.push({
+        key: p.id,
+        label: `${p.name || p.id}${p.builtin ? '（内置）' : '（自定义）'}`,
+        title: p.name || p.id,
+        desc: p.desc || '',
+        tags: '破甲预设',
+        previewSrc: '',
+        data: p,
+      });
+    });
+  } else if (type === 'background') {
+    const seen = new Set();
+    (state.bgGalleryList || []).forEach((b) => {
+      if (!b || !b.dataUrl || seen.has(b.id)) return;
+      seen.add(b.id);
+      list.push({
+        key: b.id,
+        label: `${b.title || '自定义背景'}（图库）`,
+        title: b.title || '自定义背景',
+        desc: b.desc || b.prompt || '',
+        tags: '场景背景',
+        fx: b.fx || 'auto',
+        previewSrc: b.dataUrl,
+        data: b,
+      });
+    });
+    (ensureVideoCallState().customBgs || []).forEach((b) => {
+      if (!b || b.isVideo || !b.src || seen.has(b.id)) return;
+      seen.add(b.id);
+      list.push({
+        key: b.id,
+        label: `${b.label || '自定义通话背景'}（通话）`,
+        title: b.label || '自定义通话背景',
+        desc: b.desc || b.prompt || '',
+        tags: '场景背景',
+        fx: b.fx || 'auto',
+        previewSrc: b.src,
+        data: { ...b, dataUrl: b.src },
+      });
+    });
+  } else if (type === 'plugin') {
+    (workshopSubmitState.installedPlugins || []).forEach((pl) => {
+      const pid = pl.id || pl.dirName || '';
+      if (!pid) return;
+      list.push({
+        key: pid,
+        label: `${pl.name || pid} v${pl.version || '1.0.0'}`,
+        title: pl.name || pid,
+        desc: pl.description || '',
+        author: pl.author || '',
+        version: pl.version || '1.0.0',
+        tags: '扩展插件',
+        previewSrc: '',
+        data: pl,
+      });
+    });
+  }
+  return list;
+}
+
+function applyWorkshopSubmitPlaceholders(type) {
+  const map = {
+    character: {
+      title: '例如：白露 / 雾切 · 深夜咖啡馆店员',
+      tags: '例如：原创角色, 日常治愈, V2卡',
+      desc: '简单介绍角色性格、背景亮点或游玩提示（最多 320 字）',
+    },
+    worldbook: {
+      title: '例如：星屑学园 · 夜间部世界观档案',
+      tags: '例如：酒馆世界书, 奇幻校园, 递归触发',
+      desc: '介绍世界观背景、词条结构或适用剧情题材（最多 320 字）',
+    },
+    jailbreak: {
+      title: '例如：轻小说镜头感沉浸叙事预设',
+      tags: '例如：叙事增强, 轻小说风, 沉浸演绎',
+      desc: '介绍叙事风格、适用场景或模型搭配建议（最多 320 字）',
+    },
+    background: {
+      title: '例如：暮色天文台 · 落地窗星海',
+      tags: '例如：场景背景, 夜景, 星海',
+      desc: '介绍画面氛围、适合剧情与推荐动态特效（最多 320 字）',
+    },
+    plugin: {
+      title: '例如：舞台氛围速记卡',
+      tags: '例如：扩展插件, 统计工具, 效率增强',
+      desc: '介绍插件功能、使用入口与注意事项（最多 320 字）',
+    },
+  };
+  const p = map[type] || map.character;
+  const titleEl = $('input-workshop-submit-title');
+  const tagsEl = $('input-workshop-submit-tags');
+  const descEl = $('textarea-workshop-submit-desc');
+  const authorEl = $('input-workshop-submit-author');
+  if (titleEl) titleEl.placeholder = p.title;
+  if (tagsEl) tagsEl.placeholder = p.tags;
+  if (descEl) descEl.placeholder = p.desc;
+  if (authorEl) authorEl.placeholder = '例如：你的昵称 / 署名';
+}
+
+function resetWorkshopSubmitFields(type) {
+  const cfg = ensureWorkshopState();
+  const titleEl = $('input-workshop-submit-title');
+  const descEl = $('textarea-workshop-submit-desc');
+  const tagsEl = $('input-workshop-submit-tags');
+  const authorEl = $('input-workshop-submit-author');
+  const verEl = $('input-workshop-submit-version');
+  const fxEl = $('select-workshop-submit-fx');
+  if (titleEl) titleEl.value = '';
+  if (descEl) descEl.value = '';
+  if (tagsEl) tagsEl.value = '';
+  if (verEl) verEl.value = '1.0.0';
+  if (fxEl) fxEl.value = 'auto';
+  if (authorEl) {
+    const saved = (cfg.lastAuthor || '').trim();
+    authorEl.value = (saved && saved !== 'NekoStage Official') ? saved : '';
+  }
+  applyWorkshopSubmitPlaceholders(type);
+}
+
+function fillWorkshopSubmitMetaFromEntry(entry) {
+  if (!entry) {
+    resetWorkshopSubmitFields(workshopSubmitState.type);
+    return;
+  }
+  const titleEl = $('input-workshop-submit-title');
+  const descEl = $('textarea-workshop-submit-desc');
+  const tagsEl = $('input-workshop-submit-tags');
+  const verEl = $('input-workshop-submit-version');
+  const fxEl = $('select-workshop-submit-fx');
+  if (titleEl) titleEl.value = (entry.title || '').slice(0, 80);
+  if (descEl) descEl.value = trimDescCleanly(entry.desc || '', 320);
+  if (tagsEl) tagsEl.value = entry.tags || '';
+  if (verEl && entry.version) verEl.value = entry.version.slice(0, 24);
+  if (fxEl && entry.fx) fxEl.value = entry.fx;
+}
+
+function syncWorkshopSubmitFileAccept() {
+  const fileInp = $('input-workshop-submit-file');
+  const info = $('workshop-submit-file-info');
+  if (!fileInp) return;
+  const t = workshopSubmitState.type;
+  const acceptMap = {
+    character: '.json,.png',
+    worldbook: '.json,.png',
+    jailbreak: '.json,.txt',
+    background: '.png,.jpg,.jpeg,.webp,.svg',
+    plugin: '.js,.json,.css,.md,.txt',
+  };
+  const labelMap = {
+    character: '点击选择角色卡文件（支持 SillyTavern V2/V3 .json 或 .png）',
+    worldbook: '点击选择世界书文件（支持 .json 或含书 .png）',
+    jailbreak: '点击选择破甲预设文件（支持 .json 或 .txt）',
+    background: '点击选择背景图片（支持 .png / .jpg / .webp / .svg）',
+    plugin: '点击选择插件文件（可多选，需含至少一个 .js 脚本）',
+  };
+  fileInp.accept = acceptMap[t] || '';
+  fileInp.multiple = t === 'plugin';
+  fileInp.value = '';
+  workshopSubmitState.externalFiles = [];
+  if (info) info.textContent = labelMap[t] || '点击选择作品文件';
+}
+
+async function renderWorkshopSubmitTypeView({ resetFields = true } = {}) {
+  const t = workshopSubmitState.type;
+  document.querySelectorAll('#workshop-submit-type-pills .workshop-cat-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.submitType === t);
+  });
+  $('workshop-submit-char-fmt-wrap')?.classList.toggle('hidden', t !== 'character');
+  $('workshop-submit-fx-wrap')?.classList.toggle('hidden', t !== 'background');
+
+  if (t === 'plugin') {
+    await ensureWorkshopSubmitPluginsLoaded();
+  }
+  const items = collectWorkshopLibEntries(t);
+  workshopSubmitState.libItems = items;
+
+  const sel = $('select-workshop-submit-lib');
+  const hint = $('workshop-submit-lib-hint');
+  if (sel) {
+    sel.innerHTML = '';
+    if (items.length) {
+      const placeholderOpt = document.createElement('option');
+      placeholderOpt.value = '';
+      placeholderOpt.textContent = '— 请选择要投稿的本地作品 —';
+      sel.appendChild(placeholderOpt);
+      items.forEach((it) => {
+        const opt = document.createElement('option');
+        opt.value = it.key;
+        opt.textContent = it.label;
+        sel.appendChild(opt);
+      });
+      sel.value = '';
+      sel.disabled = false;
+      if (hint) {
+        hint.textContent = t === 'plugin'
+          ? '选择插件后会自动打包该目录下全部合法文本文件（≤ 2 MB）。'
+          : '从下拉框选中本地作品后会按需带入标题与简介，也可以直接切到右侧上传外部文件。';
+      }
+    } else {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = t === 'background' ? '暂无自定义背景图' : t === 'plugin' ? '暂无已安装的本地插件' : '暂无可导出的本地条目';
+      sel.appendChild(opt);
+      sel.value = '';
+      sel.disabled = true;
+      if (hint) hint.textContent = '请切换到上方「上传外部本地文件」直接选择文件。';
+    }
+    sel.dispatchEvent(new Event('change', { bubbles: false }));
+  }
+  if (resetFields) {
+    resetWorkshopSubmitFields(t);
+  }
+  syncWorkshopSubmitFileAccept();
+  refreshWorkshopSubmitAutoPreview();
+}
+
+function setWorkshopSubmitSourceMode(mode) {
+  workshopSubmitState.sourceMode = mode === 'file' ? 'file' : 'library';
+  document.querySelectorAll('#workshop-submit-source-tabs .workshop-submit-src-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.sourceMode === workshopSubmitState.sourceMode);
+  });
+  $('workshop-submit-lib-wrap')?.classList.toggle('hidden', workshopSubmitState.sourceMode !== 'library');
+  $('workshop-submit-file-wrap')?.classList.toggle('hidden', workshopSubmitState.sourceMode !== 'file');
+  refreshWorkshopSubmitAutoPreview();
+}
+
+function syncWorkshopSubmitModeUI(titleHint = '') {
+  const isUpdate = workshopSubmitState.mode === 'update';
+  const banner = $('workshop-submit-update-banner');
+  const txt = $('workshop-submit-update-text');
+  const clWrap = $('workshop-submit-changelog-wrap');
+  const goBtn = $('btn-workshop-submit-go');
+  const headTitle = $('workshop-submit-title');
+  banner?.classList.toggle('hidden', !isUpdate);
+  clWrap?.classList.toggle('hidden', !isUpdate);
+  if (isUpdate && txt) {
+    txt.textContent = `正在为「${titleHint || workshopSubmitState.targetId}」(${workshopSubmitState.targetId}) 发布新版本，审核通过后将原位升级`;
+  }
+  if (headTitle) {
+    headTitle.textContent = isUpdate ? '发布作品新版本' : '投稿作品到创意工坊';
+  }
+  if (goBtn && !workshopSubmitState.submitting) {
+    goBtn.textContent = isUpdate ? '提交更新审核' : '提交审核';
+  }
+  document.querySelectorAll('#workshop-submit-type-pills .workshop-cat-pill').forEach((btn) => {
+    btn.classList.toggle('is-locked', isUpdate && btn.dataset.submitType !== workshopSubmitState.type);
+    btn.disabled = isUpdate && btn.dataset.submitType !== workshopSubmitState.type;
+  });
+}
+
+async function openWorkshopSubmitModal(initialType = 'character') {
+  const modal = $('workshop-submit-modal');
+  if (!modal) return;
+  const validTypes = ['character', 'worldbook', 'jailbreak', 'background', 'plugin'];
+  workshopSubmitState.mode = 'create';
+  workshopSubmitState.targetId = '';
+  workshopSubmitState.editKey = '';
+  workshopSubmitState.type = validTypes.includes(initialType) ? initialType : 'character';
+  workshopSubmitState.pluginsLoaded = false;
+  if ($('input-workshop-submit-changelog')) $('input-workshop-submit-changelog').value = '';
+  clearWorkshopSubmitPreviewFile();
+  setWorkshopSubmitResult('');
+  syncWorkshopSubmitGatewayStatus();
+  setWorkshopSubmitSourceMode('library');
+  syncWorkshopSubmitModeUI();
+  uiReveal(modal);
+  playChime('modal_open');
+  await renderWorkshopSubmitTypeView({ resetFields: true });
+}
+
+async function openWorkshopUpdateModal(record, onlineItem = null) {
+  const modal = $('workshop-submit-modal');
+  if (!modal || !record || !record.id) return;
+  const validTypes = ['character', 'worldbook', 'jailbreak', 'background', 'plugin'];
+  const targetType = onlineItem?.type || record.type || 'character';
+  workshopSubmitState.mode = 'update';
+  workshopSubmitState.targetId = record.id;
+  workshopSubmitState.editKey = record.editKey || '';
+  workshopSubmitState.type = validTypes.includes(targetType) ? targetType : 'character';
+  workshopSubmitState.pluginsLoaded = false;
+  if ($('input-workshop-submit-changelog')) $('input-workshop-submit-changelog').value = '';
+  clearWorkshopSubmitPreviewFile();
+  setWorkshopSubmitResult('');
+  syncWorkshopSubmitGatewayStatus();
+  setWorkshopSubmitSourceMode('library');
+  uiReveal(modal);
+  playChime('modal_open');
+  await renderWorkshopSubmitTypeView({ resetFields: true });
+  if ($('input-workshop-submit-title')) $('input-workshop-submit-title').value = (onlineItem?.title || record.title || '').slice(0, 80);
+  if ($('input-workshop-submit-author')) $('input-workshop-submit-author').value = (onlineItem?.author || record.author || '').slice(0, 48);
+  if ($('input-workshop-submit-version')) $('input-workshop-submit-version').value = bumpPatchVersion(onlineItem?.version || record.version || '1.0.0');
+  if ($('input-workshop-submit-tags')) $('input-workshop-submit-tags').value = Array.isArray(onlineItem?.tags) ? onlineItem.tags.join(', ') : '';
+  if ($('textarea-workshop-submit-desc')) $('textarea-workshop-submit-desc').value = trimDescCleanly(onlineItem?.description || '', 320);
+  if ($('select-workshop-submit-fx') && onlineItem?.fx) $('select-workshop-submit-fx').value = onlineItem.fx;
+  if (onlineItem?.preview) {
+    setWorkshopSubmitPreviewVisual(onlineItem.preview, onlineItem.title || record.id);
+  }
+  syncWorkshopSubmitModeUI(onlineItem?.title || record.title || record.id);
+}
+
+function closeWorkshopSubmitModal() {
+  const modal = $('workshop-submit-modal');
+  if (!modal) return;
+  playChime('modal_close');
+  uiDismiss(modal, { duration: 195 });
+}
+
+async function buildWorkshopSubmissionData() {
+  const type = workshopSubmitState.type;
+  const title = ($('input-workshop-submit-title')?.value || '').trim();
+  const author = ($('input-workshop-submit-author')?.value || '').trim();
+  const version = ($('input-workshop-submit-version')?.value || '1.0.0').trim() || '1.0.0';
+  const description = ($('textarea-workshop-submit-desc')?.value || '').trim();
+  const tagsRaw = ($('input-workshop-submit-tags')?.value || '').trim();
+  const tags = tagsRaw
+    ? tagsRaw.split(/[,，、;；]+/).map((s) => s.trim()).filter(Boolean).slice(0, 8)
+    : [];
+  const fx = ($('select-workshop-submit-fx')?.value || 'auto').trim();
+
+  if (!title) throw new Error('请填写作品标题');
+  if (!author) throw new Error('请填写作者署名');
+  if (!description) throw new Error('请填写作品简介');
+
+  const submission = {
+    type,
+    title,
+    author,
+    version,
+    description,
+    tags,
+    fx,
+  };
+
+  if (workshopSubmitState.sourceMode === 'file') {
+    const picked = workshopSubmitState.externalFiles;
+    if (!picked.length) throw new Error('请先选择要上传的本地文件');
+    if (type === 'plugin') {
+      submission.files = [];
+      for (const f of picked) {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        submission.files.push({ filename: f.name, contentBase64: uint8ArrayToBase64(bytes) });
+      }
+    } else {
+      const f = picked[0];
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      submission.file = { filename: f.name, contentBase64: uint8ArrayToBase64(bytes) };
+    }
+  } else {
+    const entry = getSelectedWorkshopLibEntry();
+    if (!entry) throw new Error('请先在下拉框中选择一个作品，或切换到上传外部本地文件');
+    const safeTitle = title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 48) || 'item';
+
+    if (type === 'character') {
+      const fmt = document.querySelector('input[name="ws-char-fmt"]:checked')?.value || 'png';
+      if (fmt === 'png') {
+        const built = await buildCharacterPngV2Bytes(entry.data);
+        submission.file = { filename: built.filename, contentBase64: uint8ArrayToBase64(built.bytes) };
+      } else {
+        const jsonBytes = new TextEncoder().encode(JSON.stringify(buildV2CharCardPayload(entry.data), null, 2));
+        submission.file = { filename: `${safeTitle}.v2.json`, contentBase64: uint8ArrayToBase64(jsonBytes) };
+      }
+    } else if (type === 'worldbook') {
+      const stObj = exportSillyTavernWorldbook(entry.data);
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(stObj, null, 2));
+      submission.file = { filename: `${safeTitle}.worldbook.json`, contentBase64: uint8ArrayToBase64(jsonBytes) };
+    } else if (type === 'jailbreak') {
+      const p = entry.data;
+      const jbObj = {
+        name: title,
+        desc: description,
+        systemPrompt: p.systemPrompt || '',
+        postHistoryPrompt: p.postHistoryPrompt || '',
+      };
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(jbObj, null, 2));
+      submission.file = { filename: `${safeTitle}.preset.json`, contentBase64: uint8ArrayToBase64(jsonBytes) };
+    } else if (type === 'background') {
+      const src = entry.data?.dataUrl || entry.data?.src || '';
+      const resp = await fetch(src);
+      if (!resp.ok) throw new Error('读取自定义背景图数据失败');
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      const mime = (resp.headers.get('content-type') || '').toLowerCase();
+      let ext = '.png';
+      if (mime.includes('jpeg') || /^data:image\/jpe?g/i.test(src)) ext = '.jpg';
+      else if (mime.includes('webp') || /^data:image\/webp/i.test(src)) ext = '.webp';
+      else if (mime.includes('svg') || /^data:image\/svg/i.test(src)) ext = '.svg';
+      submission.file = { filename: `${safeTitle}${ext}`, contentBase64: uint8ArrayToBase64(buf) };
+    } else if (type === 'plugin') {
+      const packRes = await fetch('/api/workshop/pack-plugin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pluginId: entry.key }),
+      });
+      const packData = await packRes.json();
+      if (!packRes.ok || !packData?.ok || !Array.isArray(packData.files)) {
+        throw new Error(packData?.error || '打包本地插件失败');
+      }
+      submission.files = packData.files.map((f) => {
+        if (String(f.filename || '').toLowerCase() === 'plugin.json' && f.contentBase64) {
+          try {
+            const rawStr = new TextDecoder('utf-8').decode(base64ToUint8Array(f.contentBase64));
+            const manifest = JSON.parse(rawStr.replace(/^\uFEFF/, ''));
+            if (manifest && typeof manifest === 'object' && String(manifest.version || '') !== version) {
+              manifest.version = version;
+              const updatedBytes = new TextEncoder().encode(JSON.stringify(manifest, null, 2));
+              return { filename: f.filename, contentBase64: uint8ArrayToBase64(updatedBytes) };
+            }
+          } catch {}
+        }
+        return {
+          filename: f.filename,
+          contentBase64: f.contentBase64,
+        };
+      });
+    }
+  }
+
+  if (workshopSubmitState.previewFile) {
+    const pFile = workshopSubmitState.previewFile;
+    const pBytes = new Uint8Array(await pFile.arrayBuffer());
+    submission.preview = {
+      filename: pFile.name,
+      contentBase64: uint8ArrayToBase64(pBytes),
+    };
+  }
+
+  return submission;
+}
+
+function initWorkshopSubmitModal() {
+  if (workshopSubmitState.bound) return;
+  workshopSubmitState.bound = true;
+
+  const modal = $('workshop-submit-modal');
+  if (!modal) return;
+
+  $('btn-close-workshop-submit')?.addEventListener('click', closeWorkshopSubmitModal);
+  $('btn-workshop-submit-cancel')?.addEventListener('click', closeWorkshopSubmitModal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeWorkshopSubmitModal();
+  });
+
+  $('btn-workshop-toggle-gateway-cfg')?.addEventListener('click', () => {
+    $('workshop-submit-gateway-panel')?.classList.toggle('hidden');
+  });
+
+  $('input-workshop-submit-url')?.addEventListener('input', (e) => {
+    const cfg = ensureWorkshopState();
+    cfg.submitApiUrl = (e.target.value || '').trim();
+    saveState();
+    syncWorkshopSubmitGatewayStatus();
+  });
+
+  $('btn-workshop-test-gateway')?.addEventListener('click', async () => {
+    const msgEl = $('workshop-submit-gateway-msg');
+    const url = resolveWorkshopSubmitGatewayUrl();
+    if (!url) {
+      if (msgEl) msgEl.textContent = '请先输入 Cloudflare Worker 网关地址，例如 https://workshop.你的域名/api/submit';
+      return;
+    }
+    if (msgEl) msgEl.textContent = '正在检测网关连通性…';
+    try {
+      const res = await fetch('/api/workshop/test-gateway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gatewayUrl: url }),
+      });
+      const data = await res.json();
+      if (data?.ok) {
+        const cfgState = data.info?.configured === false ? '（但尚未配置 GITHUB_TOKEN Secret）' : '（已就绪）';
+        if (msgEl) msgEl.textContent = `✓ 连接成功：${data.healthUrl} ${cfgState}`;
+      } else {
+        if (msgEl) msgEl.textContent = `连接失败：${data?.error || '无响应'}`;
+      }
+    } catch (err) {
+      if (msgEl) msgEl.textContent = `检测异常：${err.message}`;
+    }
+  });
+
+  $('workshop-submit-type-pills')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-submit-type]');
+    if (!btn || btn.disabled) return;
+    if (workshopSubmitState.mode === 'update' && btn.dataset.submitType !== workshopSubmitState.type) return;
+    workshopSubmitState.type = btn.dataset.submitType || 'character';
+    setWorkshopSubmitResult('');
+    playChime('hover');
+    renderWorkshopSubmitTypeView({ resetFields: workshopSubmitState.mode !== 'update' });
+  });
+
+  $('btn-workshop-submit-exit-update')?.addEventListener('click', () => {
+    openWorkshopSubmitModal(workshopSubmitState.type);
+  });
+
+  $('workshop-submit-source-tabs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-source-mode]');
+    if (!btn) return;
+    playChime('hover');
+    setWorkshopSubmitSourceMode(btn.dataset.sourceMode);
+  });
+
+  $('select-workshop-submit-lib')?.addEventListener('change', () => {
+    const entry = getSelectedWorkshopLibEntry();
+    fillWorkshopSubmitMetaFromEntry(entry);
+    refreshWorkshopSubmitAutoPreview();
+  });
+
+  $('input-workshop-submit-file')?.addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    workshopSubmitState.externalFiles = files;
+    const info = $('workshop-submit-file-info');
+    if (info) {
+      if (files.length) {
+        const totalKb = Math.max(1, Math.round(files.reduce((s, f) => s + f.size, 0) / 1024));
+        info.textContent = files.length === 1
+          ? `已选择：${files[0].name}（${totalKb} KB）`
+          : `已选择 ${files.length} 个文件（共 ${totalKb} KB）：${files.map((f) => f.name).join(', ')}`;
+      } else {
+        info.textContent = '未选择文件';
+      }
+    }
+    const titleEl = $('input-workshop-submit-title');
+    if (files.length && titleEl && !titleEl.value.trim()) {
+      titleEl.value = files[0].name.replace(/\.[^.]+$/, '').slice(0, 80);
+    }
+    refreshWorkshopSubmitAutoPreview();
+  });
+
+  $('input-workshop-submit-preview')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0] || null;
+    if (!f) return;
+    if (f.size > 3 * 1024 * 1024) {
+      showLogoToast('封面图不能超过 3 MB');
+      e.target.value = '';
+      return;
+    }
+    if (workshopSubmitState.previewObjectUrl) {
+      try { URL.revokeObjectURL(workshopSubmitState.previewObjectUrl); } catch {}
+    }
+    workshopSubmitState.previewFile = f;
+    workshopSubmitState.previewObjectUrl = URL.createObjectURL(f);
+    setWorkshopSubmitPreviewVisual(workshopSubmitState.previewObjectUrl, f.name);
+  });
+
+  $('btn-workshop-submit-clear-preview')?.addEventListener('click', clearWorkshopSubmitPreviewFile);
+
+  $('btn-workshop-submit-export-local')?.addEventListener('click', async () => {
+    try {
+      const submission = await buildWorkshopSubmissionData();
+      const safeTitle = submission.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 48) || 'submission';
+      if (submission.file) {
+        const bytes = base64ToUint8Array(submission.file.contentBase64);
+        await exportBinaryFileNativeOrBlob(submission.file.filename, bytes, {
+          mimeType: 'application/octet-stream',
+        });
+      }
+      const metaOnly = {
+        type: submission.type,
+        title: submission.title,
+        author: submission.author,
+        version: submission.version,
+        description: submission.description,
+        tags: submission.tags,
+        fx: submission.fx,
+        filename: submission.file ? submission.file.filename : (submission.files || []).map((f) => f.filename),
+      };
+      await exportTextFileNativeOrBlob(`${safeTitle}.workshop-meta.json`, JSON.stringify(metaOnly, null, 2));
+      setWorkshopSubmitResult('ok', '已导出作品文件与投稿元数据 JSON，可附在 GitHub Issue 或发往交流群。');
+      playChime('select');
+    } catch (err) {
+      setWorkshopSubmitResult('error', escapeHtmlText(err.message || '导出投稿包失败'));
+    }
+  });
+
+  $('btn-workshop-submit-go')?.addEventListener('click', async () => {
+    if (workshopSubmitState.submitting) return;
+    const gatewayUrl = resolveWorkshopSubmitGatewayUrl();
+    if (!gatewayUrl) {
+      $('workshop-submit-gateway-panel')?.classList.remove('hidden');
+      setWorkshopSubmitResult(
+        'error',
+        '当前工坊源尚未配置直传网关地址。请点击上方「网关设置」填写 Cloudflare Worker 地址，或先点左下角「导出投稿包（离线兜底）」。'
+      );
+      return;
+    }
+
+    const goBtn = $('btn-workshop-submit-go');
+    const isUpdate = workshopSubmitState.mode === 'update';
+    workshopSubmitState.submitting = true;
+    if (goBtn) {
+      goBtn.disabled = true;
+      goBtn.textContent = isUpdate ? '正在提交更新…' : '正在提交审核…';
+    }
+    setWorkshopSubmitResult('');
+
+    try {
+      const submission = await buildWorkshopSubmissionData();
+      const cfg = ensureWorkshopState();
+      cfg.lastAuthor = submission.author;
+      const usedEditKey = isUpdate ? (workshopSubmitState.editKey || '') : generateWorkshopEditKey();
+      submission.mode = isUpdate ? 'update' : 'create';
+      if (isUpdate) {
+        submission.targetId = workshopSubmitState.targetId;
+        submission.changelog = ($('input-workshop-submit-changelog')?.value || '').trim();
+      }
+      if (usedEditKey) {
+        submission.editKey = usedEditKey;
+      }
+      saveState();
+
+      const res = await fetch('/api/workshop/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gatewayUrl, submission }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || `提交失败（HTTP ${res.status}）`);
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const savedId = String(data.id || workshopSubmitState.targetId || '');
+      const existingIdx = cfg.mySubmissions.findIndex((x) => String(x.id).toLowerCase() === savedId.toLowerCase());
+      const nextSub = {
+        id: savedId,
+        type: submission.type,
+        title: submission.title,
+        author: submission.author,
+        version: submission.version,
+        prNumber: Number(data.prNumber || 0),
+        prUrl: String(data.prUrl || ''),
+        submittedAt: existingIdx >= 0 ? cfg.mySubmissions[existingIdx].submittedAt : today,
+        updatedAt: today,
+        editKey: usedEditKey,
+      };
+      if (existingIdx >= 0) {
+        cfg.mySubmissions[existingIdx] = nextSub;
+      } else {
+        cfg.mySubmissions.unshift(nextSub);
+      }
+      saveState();
+      flushStateToDisk();
+      renderWorkshopMineList();
+
+      playChime('select');
+      const prUrl = String(data.prUrl || '');
+      const prLabel = data.prNumber ? `审核 PR #${data.prNumber}` : '已进入审核队列';
+      const headLabel = isUpdate ? `更新申请已提交（v${submission.version}）` : '投稿成功';
+      const tipTail = isUpdate
+        ? '审核合并后玩家刷新广场即可一键更新。'
+        : '已自动保存编辑密钥至「我的投稿」，日后可随时发布新版本。';
+      setWorkshopSubmitResult(
+        'ok',
+        `<div class="workshop-submit-res-row"><span><strong>${headLabel}</strong> · ${escapeHtmlText(prLabel)}（ID：<code>${escapeHtmlText(savedId)}</code>）${tipTail}</span>${prUrl ? '<button id="btn-workshop-submit-open-pr" class="secondary-btn workshop-mini-btn" type="button">查看 PR</button>' : ''}</div>`,
+        prUrl
+      );
+    } catch (err) {
+      playChime('error');
+      setWorkshopSubmitResult('error', `提交失败：${escapeHtmlText(err.message || '未知错误')}`);
+    } finally {
+      workshopSubmitState.submitting = false;
+      if (goBtn) {
+        goBtn.disabled = false;
+        goBtn.textContent = workshopSubmitState.mode === 'update' ? '提交更新审核' : '提交审核';
+      }
+    }
   });
 }
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 __author__ = "ともこ (MaKaBaKaReGou)"
 __project__ = "NekoStage"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 _NEKOSTAGE_BUILD_SIGNATURE = "NekoStage::By ともこ (MaKaBaKaReGou)"
 _NS_ORIGIN_SEED = bytes([20, 63, 49, 53, 9, 46, 59, 61, 63, 38, 24, 35, 96, 185, 219, 242, 185, 216, 216, 185, 219, 201, 38, 29, 18, 96, 23, 59, 17, 59, 24, 59, 17, 59, 8, 63, 29, 53, 47, 38, 11, 11, 96, 105, 107, 109, 106, 111, 98, 108, 111, 107, 105, 38, 29, 40, 42, 96, 109, 99, 106, 108, 107, 99, 108, 104, 105])
 _NS_SIG_DIGEST = "3ee433834aac803f30fcfdc9"
@@ -63,6 +63,7 @@ WORKSHOP_PLUGIN_ALLOWED_EXTS = {".json", ".js", ".css", ".md", ".txt"}
 WORKSHOP_PREVIEW_ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif"}
 WORKSHOP_MAX_INDEX_BYTES = 2 * 1024 * 1024
 WORKSHOP_MAX_ASSET_BYTES = 16 * 1024 * 1024
+WORKSHOP_MAX_SUBMIT_BYTES = 12 * 1024 * 1024
 UPDATE_DEFAULT_REPO = "MaKaBaKaReGou/NekoStage"
 UPDATE_DEFAULT_BRANCH = "main"
 UPDATE_CACHE_DIR = DATA_DIR / "_update_cache"
@@ -1269,6 +1270,18 @@ class AppRequestHandler(BaseHTTPRequestHandler):
             return
         if raw_path == "/api/workshop/open-template-dir":
             self._handle_workshop_open_template_dir()
+            return
+        if raw_path == "/api/workshop/pack-plugin":
+            self._handle_workshop_pack_plugin()
+            return
+        if raw_path == "/api/workshop/test-gateway":
+            self._handle_workshop_test_gateway()
+            return
+        if raw_path == "/api/workshop/submit":
+            self._handle_workshop_submit()
+            return
+        if raw_path == "/api/workshop/uninstall-plugin":
+            self._handle_workshop_uninstall_plugin()
             return
         if raw_path == "/api/update/check":
             self._handle_update_check()
@@ -4945,6 +4958,68 @@ if __name__ == "__main__":
             _append_app_log("error", "创意工坊", f"下载工坊资源异常：{exc}")
             self._send_json(500, {"ok": False, "error": str(exc)})
 
+    def _handle_workshop_pack_plugin(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+            if not isinstance(body, dict):
+                body = {}
+            plugin_id = str(body.get("pluginId") or "").strip()
+            result = _workshop_pack_local_plugin(plugin_id)
+            self._send_json(200, result)
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:
+            _append_app_log("error", "创意工坊", f"打包本地插件异常：{exc}")
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
+    def _handle_workshop_test_gateway(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+            if not isinstance(body, dict):
+                body = {}
+            result = _workshop_test_gateway_payload(body)
+            self._send_json(200 if result.get("ok") else 502, result)
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:
+            _append_app_log("error", "创意工坊", f"检测投稿网关异常：{exc}")
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
+    def _handle_workshop_submit(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > WORKSHOP_MAX_SUBMIT_BYTES + 2 * 1024 * 1024:
+                self._send_json(413, {"ok": False, "error": "投稿数据超过本地安全上限"})
+                return
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+            if not isinstance(body, dict):
+                body = {}
+            result = _workshop_submit_payload(body)
+            status_code = 200 if result.get("ok") else int(result.get("statusCode") or 502)
+            self._send_json(status_code, result)
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:
+            _append_app_log("error", "创意工坊", f"提交作品投稿异常：{exc}")
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
+    def _handle_workshop_uninstall_plugin(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+            if not isinstance(body, dict):
+                body = {}
+            plugin_id = str(body.get("pluginId") or "").strip()
+            result = _workshop_uninstall_local_plugin(plugin_id)
+            self._send_json(200, result)
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:
+            _append_app_log("error", "创意工坊", f"卸载本地插件异常：{exc}")
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
 
 def _sanitize_workshop_repo(repo_raw: str) -> str:
     repo = str(repo_raw or "").strip().strip("/")
@@ -5122,6 +5197,7 @@ def _workshop_normalize_index(
             "maintainer": str(raw_obj.get("maintainer") or "ともこ (MaKaBaKaReGou)"),
             "qqGroup": str(raw_obj.get("qqGroup") or "790619623"),
             "submitUrl": str(raw_obj.get("submitUrl") or f"https://github.com/{repo}/issues/new/choose"),
+            "submitApiUrl": str(raw_obj.get("submitApiUrl") or raw_obj.get("submit_api_url") or "").strip(),
         }
         raw_items = raw_obj.get("items") if isinstance(raw_obj.get("items"), list) else []
     else:
@@ -5187,6 +5263,7 @@ def _workshop_normalize_index(
             "file": file_rel,
             "files": files_map,
             "fx": str(entry.get("fx") or "auto").strip(),
+            "hasEditKey": bool(entry.get("editHash")),
             "updatedAt": str(entry.get("updatedAt") or entry.get("updated_at") or "").strip()[:32],
             "homepage": str(entry.get("homepage") or "").strip()[:240],
         })
@@ -5430,6 +5507,208 @@ def _workshop_download_asset_payload(body: dict) -> dict:
         "dataBase64": base64.b64encode(raw_bytes).decode("ascii"),
         "mirrorUsed": mirror_used,
     }
+
+
+def _normalize_workshop_gateway_urls(raw_url: str) -> tuple[str, str]:
+    base = _validate_workshop_http_url(raw_url)
+    if not base:
+        raise ValueError("尚未配置投稿网关地址，请在「网关设置」中填写 Cloudflare Worker 地址")
+    parsed = urllib.parse.urlparse(base)
+    clean_path = parsed.path.rstrip("/")
+    if clean_path.endswith("/api/submit"):
+        submit_url = urllib.parse.urlunparse(parsed._replace(path=clean_path, query="", fragment=""))
+        health_path = clean_path[: -len("/api/submit")] + "/health"
+        health_url = urllib.parse.urlunparse(parsed._replace(path=health_path or "/health", query="", fragment=""))
+    elif clean_path.endswith("/health"):
+        health_url = urllib.parse.urlunparse(parsed._replace(path=clean_path, query="", fragment=""))
+        submit_path = clean_path[: -len("/health")] + "/api/submit"
+        submit_url = urllib.parse.urlunparse(parsed._replace(path=submit_path, query="", fragment=""))
+    else:
+        submit_path = (clean_path + "/api/submit") if clean_path else "/api/submit"
+        health_path = (clean_path + "/health") if clean_path else "/health"
+        submit_url = urllib.parse.urlunparse(parsed._replace(path=submit_path, query="", fragment=""))
+        health_url = urllib.parse.urlunparse(parsed._replace(path=health_path, query="", fragment=""))
+    return submit_url, health_url
+
+
+def _workshop_pack_local_plugin(plugin_id: str) -> dict:
+    raw_id = str(plugin_id or "").strip()
+    if not raw_id or "/" in raw_id or "\\" in raw_id or ".." in raw_id:
+        raise ValueError("插件 ID 非法")
+    PLUGINS_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    plugins_root = PLUGINS_DATA_DIR.resolve()
+    target_dir = (plugins_root / raw_id).resolve()
+    try:
+        target_dir.relative_to(plugins_root)
+    except ValueError:
+        raise ValueError("插件路径越界，已拒绝读取")
+    if target_dir == plugins_root or not target_dir.is_dir():
+        raise ValueError(f"找不到已安装的本地插件目录：{raw_id}")
+
+    files_out: list[dict] = []
+    meta: dict = {}
+    total_bytes = 0
+    max_total = 2 * 1024 * 1024
+
+    for entry in sorted(target_dir.iterdir(), key=lambda p: p.name.lower()):
+        if not entry.is_file():
+            continue
+        if entry.suffix.lower() not in WORKSHOP_PLUGIN_ALLOWED_EXTS:
+            continue
+        raw_bytes = entry.read_bytes()
+        total_bytes += len(raw_bytes)
+        if total_bytes > max_total:
+            raise ValueError("插件文件总大小超过 2 MB 上限")
+        if len(files_out) >= 10:
+            raise ValueError("单个插件最多允许打包 10 个文件")
+        if entry.name.lower() == "plugin.json":
+            try:
+                parsed = json.loads(raw_bytes.decode("utf-8-sig"))
+                if isinstance(parsed, dict):
+                    meta = {
+                        "id": str(parsed.get("id") or raw_id).strip(),
+                        "name": str(parsed.get("name") or raw_id).strip(),
+                        "version": str(parsed.get("version") or "1.0.0").strip(),
+                        "author": str(parsed.get("author") or "").strip(),
+                        "description": str(parsed.get("description") or "").strip(),
+                    }
+            except Exception as exc:
+                raise ValueError(f"plugin.json 解析失败：{exc}")
+        files_out.append({
+            "filename": entry.name,
+            "sizeBytes": len(raw_bytes),
+            "contentBase64": base64.b64encode(raw_bytes).decode("ascii"),
+        })
+
+    if not any(f["filename"].lower().endswith(".js") for f in files_out):
+        raise ValueError("该插件目录内未找到 .js 入口脚本")
+
+    return {
+        "ok": True,
+        "pluginId": raw_id,
+        "meta": meta,
+        "totalBytes": total_bytes,
+        "files": files_out,
+    }
+
+
+def _workshop_uninstall_local_plugin(plugin_id: str) -> dict:
+    raw_id = str(plugin_id or "").strip()
+    if not raw_id or "/" in raw_id or "\\" in raw_id or ".." in raw_id:
+        raise ValueError("插件 ID 非法")
+    safe_id = _sanitize_workshop_id(raw_id, fallback="")
+    if not safe_id:
+        raise ValueError("插件 ID 非法")
+    PLUGINS_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    plugins_root = PLUGINS_DATA_DIR.resolve()
+    target_dir = (plugins_root / safe_id).resolve()
+    try:
+        target_dir.relative_to(plugins_root)
+    except ValueError:
+        raise ValueError("插件路径越界，已拒绝删除")
+    if target_dir == plugins_root:
+        raise ValueError("禁止删除插件根目录")
+    if target_dir.is_dir():
+        shutil.rmtree(target_dir)
+        _append_app_log("info", "创意工坊", f"已删除社区插件目录：{safe_id}", str(target_dir))
+        return {"ok": True, "removed": True, "pluginId": safe_id}
+
+    single_name = raw_id if raw_id.lower().endswith(".js") else f"{safe_id}.js"
+    single_file = (plugins_root / single_name).resolve()
+    try:
+        single_file.relative_to(plugins_root)
+    except ValueError:
+        raise ValueError("插件路径越界，已拒绝删除")
+    if single_file.is_file() and single_file.suffix.lower() == ".js":
+        single_file.unlink()
+        _append_app_log("info", "创意工坊", f"已删除单文件插件：{single_file.name}", str(single_file))
+        return {"ok": True, "removed": True, "pluginId": safe_id}
+
+    return {"ok": True, "removed": False, "pluginId": safe_id}
+
+
+def _workshop_test_gateway_payload(body: dict) -> dict:
+    raw_url = str(body.get("gatewayUrl") or "").strip()
+    _, health_url = _normalize_workshop_gateway_urls(raw_url)
+    req = urllib.request.Request(
+        health_url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": f"NekoStage-Workshop/{__version__} (+https://github.com/MaKaBaKaReGou)",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw_text = resp.read(65536).decode("utf-8", errors="replace")
+            info = json.loads(raw_text) if raw_text.strip() else {}
+            ok = bool(info.get("ok", True)) if isinstance(info, dict) else True
+            return {
+                "ok": ok,
+                "status": getattr(resp, "status", 200),
+                "healthUrl": health_url,
+                "info": info,
+            }
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read(16384).decode("utf-8", errors="replace")
+        return {"ok": False, "status": exc.code, "healthUrl": health_url, "error": f"HTTP {exc.code}: {err_text[:200]}"}
+    except Exception as exc:
+        return {"ok": False, "healthUrl": health_url, "error": str(exc)}
+
+
+def _workshop_submit_payload(body: dict) -> dict:
+    raw_url = str(body.get("gatewayUrl") or "").strip()
+    submit_url, _ = _normalize_workshop_gateway_urls(raw_url)
+    submission = body.get("submission")
+    if not isinstance(submission, dict):
+        raise ValueError("缺少 submission 投稿数据")
+    encoded = json.dumps(submission, ensure_ascii=False).encode("utf-8")
+    if len(encoded) > WORKSHOP_MAX_SUBMIT_BYTES:
+        raise ValueError(f"投稿数据包超过大小限制（{WORKSHOP_MAX_SUBMIT_BYTES // (1024 * 1024)} MB）")
+
+    req = urllib.request.Request(
+        submit_url,
+        data=encoded,
+        headers={
+            "Content-Type": "application/json; charset=utf-8",
+            "Accept": "application/json",
+            "User-Agent": f"NekoStage-Workshop/{__version__} (+https://github.com/MaKaBaKaReGou)",
+            "X-NekoStage-Client": f"NekoStage/{__version__}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            raw_text = resp.read(131072).decode("utf-8", errors="replace")
+            data = json.loads(raw_text) if raw_text.strip() else {}
+            if not isinstance(data, dict):
+                data = {"ok": True}
+            if data.get("ok"):
+                _append_app_log(
+                    "info",
+                    "创意工坊",
+                    f"已提交投稿「{submission.get('title') or ''}」",
+                    f"PR #{data.get('prNumber', '?')} · {data.get('prUrl', '')}",
+                )
+            return data
+    except urllib.error.HTTPError as exc:
+        raw_text = exc.read(65536).decode("utf-8", errors="replace")
+        err_msg = f"投稿网关返回 HTTP {exc.code}"
+        try:
+            err_obj = json.loads(raw_text)
+            if isinstance(err_obj, dict) and err_obj.get("error"):
+                err_msg = str(err_obj["error"])
+        except Exception:
+            if raw_text.strip():
+                err_msg = f"{err_msg}: {raw_text.strip()[:200]}"
+        _append_app_log("warn", "创意工坊", f"投稿提交被拒绝（HTTP {exc.code}）", err_msg)
+        return {"ok": False, "statusCode": exc.code, "error": err_msg}
+    except urllib.error.URLError as exc:
+        reason = getattr(exc, "reason", exc)
+        _append_app_log("warn", "创意工坊", "连接投稿网关失败", str(reason))
+        return {"ok": False, "statusCode": 502, "error": f"无法连接投稿网关：{reason}"}
+    except Exception as exc:
+        return {"ok": False, "statusCode": 502, "error": f"投稿请求失败：{exc}"}
 
 
 # ==================== 应用内版本检测与一键热更新系统 ====================

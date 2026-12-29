@@ -4,7 +4,7 @@
   <p><strong>更轻，更全，开箱即演的桌面 AI 舞台</strong></p>
   <p>Windows 原生桌面 AI 视觉小说舞台 &amp; 透明桌宠引擎（独立绿色包约 29 MB）</p>
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/release-v1.0.0-5b8ef4?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/release-v1.1.0-5b8ef4?style=flat-square" />
     <img alt="Platform" src="https://img.shields.io/badge/Windows-10%20%2F%2011-7c6ee6?style=flat-square" />
     <img alt="Size" src="https://img.shields.io/badge/portable-~29%20MB-3b82f6?style=flat-square" />
     <img alt="Workshop" src="https://img.shields.io/badge/workshop-online%20%C2%B7%20zero--login-10b981?style=flat-square" />
@@ -79,7 +79,7 @@ flowchart LR
 
 > 适用环境：Windows 10 / 11（系统自带 Edge WebView2），**无需安装 Python 或任何运行库**。
 
-1. 前往 [Releases 页面](https://github.com/MaKaBaKaReGou/NekoStage/releases/latest) 下载 `NekoStage-v1.0.0-win64.zip`
+1. 前往 [Releases 页面](https://github.com/MaKaBaKaReGou/NekoStage/releases/latest) 下载 `NekoStage-v1.1.0-win64.zip`
 2. 解压到非系统保护目录（例如 `D:\NekoStage\`）
 3. 双击 `NekoStage.exe` 启动，默认即可在零配置演示模式体验舞台、引导、桌宠与创意工坊；接入真实模型时前往「系统设置 → AI 大模型」填入兼容接口即可
 
