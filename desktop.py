@@ -5,7 +5,7 @@ from __future__ import annotations
 
 __author__ = "ともこ (MaKaBaKaReGou)"
 __project__ = "NekoStage"
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 _NEKOSTAGE_BUILD_SIGNATURE = "NekoStage::By ともこ (MaKaBaKaReGou)"
 _NS_ORIGIN_SEED = bytes([20, 63, 49, 53, 9, 46, 59, 61, 63, 38, 24, 35, 96, 185, 219, 242, 185, 216, 216, 185, 219, 201, 38, 29, 18, 96, 23, 59, 17, 59, 24, 59, 17, 59, 8, 63, 29, 53, 47, 38, 11, 11, 96, 105, 107, 109, 106, 111, 98, 108, 111, 107, 105, 38, 29, 40, 42, 96, 109, 99, 106, 108, 107, 99, 108, 104, 105])
 _NS_SIG_DIGEST = "3ee433834aac803f30fcfdc9"
@@ -777,6 +777,9 @@ class AppRequestHandler(BaseHTTPRequestHandler):
         if raw_path == "/api/qqbot/status":
             self._send_json(200, _get_qqbot_status_payload())
             return
+        if raw_path == "/api/qqbot/discover":
+            self._handle_qqbot_discover()
+            return
         if raw_path == "/api/qqbot/managed/status":
             self._send_json(200, _get_qqbot_managed_status())
             return
@@ -1228,6 +1231,9 @@ class AppRequestHandler(BaseHTTPRequestHandler):
             return
         if raw_path == "/api/qqbot/test":
             self._handle_qqbot_test()
+            return
+        if raw_path == "/api/qqbot/discover":
+            self._handle_qqbot_discover()
             return
         if raw_path == "/api/qqbot/poll":
             self._handle_qqbot_poll()
@@ -4807,12 +4813,32 @@ if __name__ == "__main__":
         except Exception as exc:
             self._send_json(500, {"ok": False, "error": str(exc)})
 
+    def _handle_qqbot_discover(self) -> None:
+        try:
+            extra_ports: list[int] = []
+            if self.command == "POST":
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                if isinstance(body, dict) and isinstance(body.get("ports"), list):
+                    for p in body.get("ports") or []:
+                        try:
+                            pi = int(p)
+                            if 1024 <= pi <= 65535:
+                                extra_ports.append(pi)
+                        except Exception:
+                            pass
+            res = _discover_local_onebot_endpoints(extra_ports=extra_ports)
+            self._send_json(200, res)
+        except Exception as exc:
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
     def _handle_qqbot_managed_install(self) -> None:
         try:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
             custom_url = str(body.get("downloadUrl") or "").strip() if isinstance(body, dict) else ""
-            res = _start_qqbot_managed_install(custom_url=custom_url)
+            engine = str(body.get("engine") or "").strip().lower() if isinstance(body, dict) else ""
+            res = _start_qqbot_managed_install(custom_url=custom_url, engine=engine)
             self._send_json(200, res)
         except Exception as exc:
             self._send_json(500, {"ok": False, "error": str(exc)})
@@ -4828,6 +4854,8 @@ if __name__ == "__main__":
                 sign_server_url=str(body.get("signServerUrl") or "").strip(),
                 onebot_port=body.get("onebotPort"),
                 listen_port=body.get("listenPort"),
+                engine=str(body.get("engine") or "").strip().lower(),
+                native_qq_path=str(body.get("nativeQqPath") or "").strip(),
             )
             self._send_json(200 if res.get("ok") else 400, res)
         except Exception as exc:
@@ -7023,22 +7051,31 @@ def _apply_qqbot_config(cfg_in: dict) -> dict:
     return _get_qqbot_status_payload()
 
 
-# ==================== QQ Bot 内置 Lagrange.OneBot 一键托管与扫码登录 ====================
+# ==================== QQ Bot 原生 QQ 直连（LuckyLillia 原生内核 / Lagrange 备选 / 免托管探测） ====================
 _QQBOT_MANAGED_LOCK = threading.RLock()
 _QQBOT_MANAGED_PROC: subprocess.Popen | None = None
 _QQBOT_MANAGED_LOGS: list[str] = []
 _QQBOT_MANAGED_STATE: dict = {
+    "engine": "luckylillia",  # 'luckylillia' (原生 QQ 内核推荐) | 'lagrange' (轻量免装)
     "installing": False,
     "installProgress": 0,
     "installMessage": "",
     "installError": "",
     "lastError": "",
     "signServerUrl": "https://sign.lagrangecore.org/api/sign/30366",
+    "nativeQqPath": "",
+    "webuiPort": 3080,
     "loginUserId": "",
     "loginNickname": "",
     "lastProbeTs": 0.0,
     "startedAt": 0.0,
 }
+
+_LUCKYLILLIA_DIR = QQBOT_DATA_DIR / "luckylillia"
+_LUCKYLILLIA_FALLBACK_URLS = [
+    "https://ghfast.top/https://github.com/LLOneBot/LuckyLilliaBot/releases/download/v9.2.3/LuckyLillia-CLI-win-x64.zip",
+    "https://github.com/LLOneBot/LuckyLilliaBot/releases/download/v9.2.3/LuckyLillia-CLI-win-x64.zip",
+]
 
 _LAGRANGE_FALLBACK_URLS = [
     "https://ghfast.top/https://github.com/LagrangeDev/Lagrange.Core/releases/download/nightly/Lagrange.OneBot_win-x64_net9.0_SelfContained.zip",
@@ -7048,6 +7085,235 @@ _LAGRANGE_FALLBACK_URLS = [
     "https://github.com/LagrangeDev/Lagrange.Core/releases/download/nightly/Lagrange.OneBot_win-x64_net9.0_SelfContained.tar.gz",
     "https://github.com/LagrangeDev/Lagrange.Core/releases/download/nightly/Lagrange.OneBot_win-x64_net8.0_SelfContained.tar.gz",
 ]
+
+
+def _detect_local_ntqq_path() -> str:
+    """探测本机已安装的 64 位官方原生 QQ (NTQQ) 客户端路径。"""
+    candidates: list[Path] = []
+    try:
+        import winreg  # type: ignore
+
+        reg_checks = [
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Tencent\QQNT", "Install"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Tencent\QQNT", "Install"),
+            (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Tencent\QQNT", "Install"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\QQ", "UninstallString"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\QQ", "UninstallString"),
+        ]
+        for root_key, subkey, val_name in reg_checks:
+            try:
+                with winreg.OpenKey(root_key, subkey) as k:
+                    raw_val, _ = winreg.QueryValueEx(k, val_name)
+                    s = str(raw_val or "").strip().strip('"')
+                    if not s:
+                        continue
+                    p = Path(s)
+                    if p.is_file() and p.name.lower() == "qq.exe":
+                        candidates.append(p)
+                    elif p.is_file():
+                        candidates.append(p.parent / "QQ.exe")
+                    elif p.is_dir():
+                        candidates.append(p / "QQ.exe")
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    for fixed in (
+        r"C:\Program Files\Tencent\QQNT\QQ.exe",
+        r"C:\Program Files (x86)\Tencent\QQNT\QQ.exe",
+        r"D:\Program Files\Tencent\QQNT\QQ.exe",
+        r"D:\Tencent\QQNT\QQ.exe",
+        r"D:\QQNT\QQ.exe",
+        r"D:\QQ.exe",
+        r"E:\Tencent\QQNT\QQ.exe",
+    ):
+        candidates.append(Path(fixed))
+
+    seen: set[str] = set()
+    for cand in candidates:
+        try:
+            key = str(cand).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            if cand.is_file() and (cand.parent / "versions").is_dir():
+                return str(cand.resolve())
+        except Exception:
+            continue
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return str(cand.resolve())
+        except Exception:
+            continue
+    return ""
+
+
+def _tcp_port_open(host: str, port: int, timeout: float = 0.35) -> bool:
+    try:
+        with socket.create_connection((host, int(port)), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+def _discover_local_onebot_endpoints(extra_ports: list[int] | None = None) -> dict:
+    """免托管自动探测本机已运行的 LuckyLillia / NapCatQQ / LLOneBot / Lagrange OneBot v11 端口。"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with _QQBOT_LOCK:
+        cur_url = str(_QQBOT_CONFIG.get("onebotUrl") or "http://127.0.0.1:3000").strip()
+        token = str(_QQBOT_CONFIG.get("accessToken") or "").strip()
+
+    ports: list[int] = []
+    try:
+        parsed = urllib.parse.urlparse(cur_url)
+        if parsed.port:
+            ports.append(int(parsed.port))
+    except Exception:
+        pass
+    for p in (extra_ports or []) + [3000, 3001, 5700, 8080, 6700]:
+        if isinstance(p, int) and 1024 <= p <= 65535 and p not in ports:
+            ports.append(p)
+
+    def _probe_port(port: int) -> dict | None:
+        if not _tcp_port_open("127.0.0.1", port, timeout=0.35):
+            return None
+        base = f"http://127.0.0.1:{port}"
+        try:
+            res = _onebot_api_call(base, "/get_login_info", {}, token=token, timeout=1.0)
+            data = res.get("data") if isinstance(res.get("data"), dict) else {}
+            uid = str(data.get("user_id") or "").strip()
+            nick = str(data.get("nickname") or "").strip()
+            if uid and uid != "0":
+                return {
+                    "url": base,
+                    "port": port,
+                    "userId": uid,
+                    "nickname": nick or uid,
+                    "status": "online",
+                }
+        except Exception:
+            pass
+        return None
+
+    found: list[dict] = []
+    with ThreadPoolExecutor(max_workers=min(6, max(1, len(ports)))) as ex:
+        for item in ex.map(_probe_port, ports):
+            if item is not None:
+                found.append(item)
+
+    native_qq = _detect_local_ntqq_path()
+    webui_port = int(_QQBOT_MANAGED_STATE.get("webuiPort") or 3080)
+    webui_running = _tcp_port_open("127.0.0.1", webui_port, timeout=0.3)
+    return {
+        "ok": True,
+        "endpoints": found,
+        "nativeQqPath": native_qq,
+        "webuiRunning": webui_running,
+        "webuiUrl": f"http://127.0.0.1:{webui_port}",
+    }
+
+
+def _find_luckylillia_launcher() -> Path | None:
+    _LUCKYLILLIA_DIR.mkdir(parents=True, exist_ok=True)
+    bin_dir = _LUCKYLILLIA_DIR / "bin"
+    if bin_dir.is_dir():
+        for p in sorted(bin_dir.glob("*.exe")):
+            if p.is_file():
+                return p
+    cmd = _LUCKYLILLIA_DIR / "LuckyLillia.cmd"
+    if cmd.is_file():
+        return cmd
+    direct_exe = _LUCKYLILLIA_DIR / "LuckyLillia.exe"
+    if direct_exe.is_file():
+        return direct_exe
+    for p in _LUCKYLILLIA_DIR.rglob("LuckyLillia.cmd"):
+        if p.is_file():
+            return p
+    return None
+
+
+def _write_luckylillia_config(
+    work_dir: Path,
+    onebot_port: int = 3000,
+    listen_port: int = 18765,
+    webui_port: int = 3080,
+    access_token: str = "",
+    webhook_secret: str = "",
+) -> Path:
+    data_dir = work_dir / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    cfg = {
+        "webui": {
+            "enable": True,
+            "host": "127.0.0.1",
+            "port": int(webui_port),
+        },
+        "ob11": {
+            "enable": True,
+            "connect": [
+                {
+                    "type": "http",
+                    "enable": True,
+                    "host": "127.0.0.1",
+                    "port": int(onebot_port),
+                    "token": access_token,
+                    "reportSelfMessage": False,
+                    "reportOfflineMessage": False,
+                    "messageFormat": "array",
+                    "debug": False,
+                },
+                {
+                    "type": "http-post",
+                    "enable": True,
+                    "url": f"http://127.0.0.1:{int(listen_port)}/onebot",
+                    "enableHeart": True,
+                    "heartInterval": 15000,
+                    "token": webhook_secret,
+                    "reportSelfMessage": False,
+                    "reportOfflineMessage": False,
+                    "messageFormat": "array",
+                    "debug": False,
+                },
+            ],
+        },
+        "log": True,
+        "logLevel": "info",
+    }
+    def_path = data_dir / "default_config.json"
+    def_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    main_cfg_path = data_dir / "config.json"
+    if not main_cfg_path.is_file():
+        main_cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    return def_path
+
+
+def _resolve_luckylillia_download_urls(custom_url: str = "") -> list[str]:
+    urls: list[str] = []
+    if custom_url:
+        urls.append(custom_url)
+    try:
+        req = urllib.request.Request(
+            "https://api.github.com/repos/LLOneBot/LuckyLilliaBot/releases/latest",
+            headers={"User-Agent": "NekoStage-QQBot-Installer/1.1", "Accept": "application/vnd.github+json"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            rel = json.loads(resp.read().decode("utf-8", errors="replace"))
+        assets = rel.get("assets") if isinstance(rel.get("assets"), list) else []
+        for a in assets:
+            name = str(a.get("name") or "")
+            dl = str(a.get("browser_download_url") or "")
+            if name == "LuckyLillia-CLI-win-x64.zip" and dl:
+                urls.append(f"https://ghfast.top/{dl}")
+                urls.append(dl)
+    except Exception:
+        pass
+    for u in _LUCKYLILLIA_FALLBACK_URLS:
+        if u not in urls:
+            urls.append(u)
+    return urls
 
 
 def _append_managed_qq_log(line: str) -> None:
@@ -7217,15 +7483,18 @@ def _extract_lagrange_archive(archive_path: Path, dest_dir: Path) -> Path:
     return exe
 
 
-def _qqbot_install_worker(custom_url: str = "") -> None:
+def _qqbot_install_worker(custom_url: str = "", engine: str = "luckylillia") -> None:
+    eng = "lagrange" if str(engine or "").strip().lower() == "lagrange" else "luckylillia"
+    eng_label = "Lagrange.OneBot" if eng == "lagrange" else "LuckyLillia 原生 QQ 内核端"
     try:
         QQBOT_DATA_DIR.mkdir(parents=True, exist_ok=True)
         with _QQBOT_MANAGED_LOCK:
-            _QQBOT_MANAGED_STATE["installMessage"] = "正在查询 Lagrange.OneBot 最新版下载地址…"
+            _QQBOT_MANAGED_STATE["engine"] = eng
+            _QQBOT_MANAGED_STATE["installMessage"] = f"正在查询 {eng_label} 最新版下载地址…"
             _QQBOT_MANAGED_STATE["installProgress"] = 5
             _QQBOT_MANAGED_STATE["installError"] = ""
 
-        urls = _resolve_lagrange_download_urls(custom_url=custom_url)
+        urls = _resolve_lagrange_download_urls(custom_url=custom_url) if eng == "lagrange" else _resolve_luckylillia_download_urls(custom_url=custom_url)
         last_err = ""
         downloaded_file: Path | None = None
 
@@ -7234,13 +7503,13 @@ def _qqbot_install_worker(custom_url: str = "") -> None:
                 is_mirror = "ghfast.top" in url
                 label = "镜像源" if is_mirror else "GitHub 官方源"
                 with _QQBOT_MANAGED_LOCK:
-                    _QQBOT_MANAGED_STATE["installMessage"] = f"正在从{label}下载内置 QQ 协议端 ({idx + 1}/{len(urls)})…"
+                    _QQBOT_MANAGED_STATE["installMessage"] = f"正在从{label}下载 {eng_label} ({idx + 1}/{len(urls)})…"
                     _QQBOT_MANAGED_STATE["installProgress"] = 10
-                req = urllib.request.Request(url, headers={"User-Agent": "NekoStage-QQBot-Installer/1.0"})
+                req = urllib.request.Request(url, headers={"User-Agent": "NekoStage-QQBot-Installer/1.1"})
                 with urllib.request.urlopen(req, timeout=25) as resp:
                     total = int(resp.headers.get("Content-Length") or 0)
                     ext = ".tar.gz" if ".tar.gz" in url.lower() else ".zip"
-                    tmp_path = QQBOT_DATA_DIR / f"_lagrange_download{ext}"
+                    tmp_path = QQBOT_DATA_DIR / f"_{eng}_download{ext}"
                     got = 0
                     with tmp_path.open("wb") as fp:
                         while True:
@@ -7252,12 +7521,12 @@ def _qqbot_install_worker(custom_url: str = "") -> None:
                             if total > 0:
                                 pct = min(88, 10 + int((got / total) * 78))
                             else:
-                                pct = min(85, 10 + int(got / (1024 * 1024) * 3))
+                                pct = min(85, 10 + int(got / (1024 * 1024) * 8))
                             with _QQBOT_MANAGED_LOCK:
                                 _QQBOT_MANAGED_STATE["installProgress"] = pct
                                 mb = got / (1024 * 1024)
-                                _QQBOT_MANAGED_STATE["installMessage"] = f"正在下载内置 QQ 协议端（{mb:.1f} MB）…"
-                    if got < 1024 * 500:
+                                _QQBOT_MANAGED_STATE["installMessage"] = f"正在下载 {eng_label}（{mb:.1f} MB）…"
+                    if got < 1024 * 300:
                         raise RuntimeError("下载文件体积异常偏小，切换下一个源")
                     downloaded_file = tmp_path
                     break
@@ -7266,12 +7535,22 @@ def _qqbot_install_worker(custom_url: str = "") -> None:
                 continue
 
         if downloaded_file is None:
-            raise RuntimeError(f"自动下载失败（可点击「打开目录」手动放入 Lagrange.OneBot.exe）：{last_err}")
+            raise RuntimeError(f"自动下载失败（可点击「打开目录」手动放置协议端）：{last_err}")
 
         with _QQBOT_MANAGED_LOCK:
             _QQBOT_MANAGED_STATE["installProgress"] = 92
-            _QQBOT_MANAGED_STATE["installMessage"] = "下载完成，正在解压到 data/qqbot/…"
-        exe = _extract_lagrange_archive(downloaded_file, QQBOT_DATA_DIR)
+            _QQBOT_MANAGED_STATE["installMessage"] = f"下载完成，正在解压 {eng_label}…"
+
+        if eng == "lagrange":
+            exe = _extract_lagrange_archive(downloaded_file, QQBOT_DATA_DIR)
+        else:
+            _LUCKYLILLIA_DIR.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(downloaded_file, "r") as zf:
+                zf.extractall(_LUCKYLILLIA_DIR)
+            exe = _find_luckylillia_launcher()
+            if exe is None:
+                raise RuntimeError("解压完成但未找到 LuckyLillia 启动器")
+
         try:
             downloaded_file.unlink(missing_ok=True)
         except Exception:
@@ -7280,26 +7559,28 @@ def _qqbot_install_worker(custom_url: str = "") -> None:
             _QQBOT_MANAGED_STATE["installProgress"] = 100
             _QQBOT_MANAGED_STATE["installMessage"] = f"已就绪：{exe.name}"
             _QQBOT_MANAGED_STATE["installError"] = ""
-        _append_qqbot_log("INSTALL", "已自动安装内置 Lagrange.OneBot 协议端", True)
+        _append_qqbot_log("INSTALL", f"已自动安装 {eng_label}", True)
     except Exception as exc:
         with _QQBOT_MANAGED_LOCK:
             _QQBOT_MANAGED_STATE["installError"] = str(exc)
             _QQBOT_MANAGED_STATE["installMessage"] = f"安装失败：{exc}"
-        _append_qqbot_log("INSTALL", f"内置协议端安装失败：{exc}", False)
+        _append_qqbot_log("INSTALL", f"{eng_label} 安装失败：{exc}", False)
     finally:
         with _QQBOT_MANAGED_LOCK:
             _QQBOT_MANAGED_STATE["installing"] = False
 
 
-def _start_qqbot_managed_install(custom_url: str = "") -> dict:
+def _start_qqbot_managed_install(custom_url: str = "", engine: str = "") -> dict:
     with _QQBOT_MANAGED_LOCK:
         if _QQBOT_MANAGED_STATE.get("installing"):
             return _get_qqbot_managed_status()
+        eng = "lagrange" if str(engine or _QQBOT_MANAGED_STATE.get("engine") or "").strip().lower() == "lagrange" else "luckylillia"
+        _QQBOT_MANAGED_STATE["engine"] = eng
         _QQBOT_MANAGED_STATE["installing"] = True
         _QQBOT_MANAGED_STATE["installProgress"] = 2
-        _QQBOT_MANAGED_STATE["installMessage"] = "准备下载 Lagrange.OneBot…"
+        _QQBOT_MANAGED_STATE["installMessage"] = f"准备下载 {'Lagrange.OneBot' if eng == 'lagrange' else 'LuckyLillia 原生 QQ 内核端 (约 4 MB)'}…"
         _QQBOT_MANAGED_STATE["installError"] = ""
-    t = threading.Thread(target=_qqbot_install_worker, args=(custom_url,), daemon=True, name="NekoStageQQInstall")
+    t = threading.Thread(target=_qqbot_install_worker, args=(custom_url, eng), daemon=True, name="NekoStageQQInstall")
     t.start()
     return _get_qqbot_managed_status()
 
@@ -7345,15 +7626,13 @@ def _start_qqbot_managed_process(
     sign_server_url: str = "",
     onebot_port=None,
     listen_port=None,
+    engine: str = "",
+    native_qq_path: str = "",
 ) -> dict:
     global _QQBOT_MANAGED_PROC
-    exe = _find_lagrange_exe()
-    if exe is None:
-        return {
-            "ok": False,
-            "error": "尚未安装内置 QQ 协议端（Lagrange.OneBot.exe），请先点击「一键下载并扫码登录」",
-            **_get_qqbot_managed_status(),
-        }
+    with _QQBOT_MANAGED_LOCK:
+        eng = "lagrange" if str(engine or _QQBOT_MANAGED_STATE.get("engine") or "").strip().lower() == "lagrange" else "luckylillia"
+        _QQBOT_MANAGED_STATE["engine"] = eng
 
     with _QQBOT_LOCK:
         cur_listen = int(listen_port or _QQBOT_CONFIG.get("listenPort") or 18765)
@@ -7375,6 +7654,79 @@ def _start_qqbot_managed_process(
     })
 
     _stop_qqbot_managed()
+    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    if eng == "luckylillia":
+        launcher = _find_luckylillia_launcher()
+        if launcher is None:
+            return {
+                "ok": False,
+                "error": "尚未下载 LuckyLillia 原生 QQ 接入端，请先点击「一键下载并启动原生 QQ」",
+                **_get_qqbot_managed_status(),
+            }
+        work_dir = _LUCKYLILLIA_DIR
+        qq_exe = native_qq_path.strip() or _detect_local_ntqq_path()
+        webui_port = int(_QQBOT_MANAGED_STATE.get("webuiPort") or 3080)
+        _write_luckylillia_config(
+            work_dir=work_dir,
+            onebot_port=ob_port,
+            listen_port=cur_listen,
+            webui_port=webui_port,
+            access_token=access_token,
+            webhook_secret=webhook_secret,
+        )
+        env = dict(os.environ)
+        env["LLBOT_WEBUI_HOST"] = "127.0.0.1"
+        env["LLBOT_WEBUI_PORT"] = str(webui_port)
+        env["NTQQ_SIGN_CDN"] = "china"
+        if qq_exe and Path(qq_exe).is_file():
+            env["NTQQ_MODE"] = "native"
+            env["QQ_PATH"] = str(Path(qq_exe).resolve())
+        else:
+            env["NTQQ_MODE"] = "direct"
+
+        with _QQBOT_MANAGED_LOCK:
+            _QQBOT_MANAGED_LOGS.clear()
+            _QQBOT_MANAGED_STATE["lastError"] = ""
+            _QQBOT_MANAGED_STATE["loginUserId"] = ""
+            _QQBOT_MANAGED_STATE["loginNickname"] = ""
+            _QQBOT_MANAGED_STATE["nativeQqPath"] = qq_exe
+            _QQBOT_MANAGED_STATE["startedAt"] = time.time()
+
+        cmd = [str(launcher), "--plugin", "@luckylillia-dev/plugin-nt-protocol", "--plugin", "@luckylillia-dev/plugin-onebot11"]
+        if launcher.suffix.lower() in (".cmd", ".bat"):
+            cmd = ["cmd.exe", "/c", *cmd]
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(work_dir),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                creationflags=creation_flags,
+            )
+            with _QQBOT_MANAGED_LOCK:
+                _QQBOT_MANAGED_PROC = proc
+            t = threading.Thread(target=_qqbot_proc_log_reader, args=(proc,), daemon=True, name="NekoStageQQLog")
+            t.start()
+            mode_tag = "原生 QQ 内核" if env.get("NTQQ_MODE") == "native" else "直连模式"
+            _append_qqbot_log("MANAGED", f"已启动 LuckyLillia ({mode_tag} · WebUI :{webui_port} · OneBot :{ob_port})", True)
+            return {"ok": True, **_get_qqbot_managed_status()}
+        except Exception as exc:
+            with _QQBOT_MANAGED_LOCK:
+                _QQBOT_MANAGED_STATE["lastError"] = str(exc)
+            _append_qqbot_log("MANAGED", f"启动 LuckyLillia 失败：{exc}", False)
+            return {"ok": False, "error": str(exc), **_get_qqbot_managed_status()}
+
+    exe = _find_lagrange_exe()
+    if exe is None:
+        return {
+            "ok": False,
+            "error": "尚未安装轻量免装 QQ 协议端（Lagrange.OneBot.exe），请先点击「一键下载并扫码登录」",
+            **_get_qqbot_managed_status(),
+        }
+
     work_dir = exe.parent
     if sign_server_url:
         with _QQBOT_MANAGED_LOCK:
@@ -7409,7 +7761,6 @@ def _start_qqbot_managed_process(
         _QQBOT_MANAGED_STATE["startedAt"] = time.time()
 
     try:
-        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.Popen(
             [str(exe)],
             cwd=str(work_dir),
@@ -7473,19 +7824,25 @@ def _probe_managed_qq_login_if_needed() -> None:
 
 
 def _get_qqbot_managed_status() -> dict:
-    exe = _find_lagrange_exe()
-    installed = exe is not None
+    ll_exe = _find_luckylillia_launcher()
+    lg_exe = _find_lagrange_exe()
+    native_qq = _detect_local_ntqq_path()
     running = _is_qqbot_managed_running()
     if running:
         _probe_managed_qq_login_if_needed()
     qr_file = _find_qqbot_qr_file()
-    has_keystore = bool(exe and (exe.parent / "keystore.json").is_file())
     with _QQBOT_MANAGED_LOCK:
         st = dict(_QQBOT_MANAGED_STATE)
         proc = _QQBOT_MANAGED_PROC
         logs = list(_QQBOT_MANAGED_LOGS[-12:])
+    eng = "lagrange" if str(st.get("engine") or "").lower() == "lagrange" else "luckylillia"
+    exe = lg_exe if eng == "lagrange" else ll_exe
+    installed = exe is not None
+    has_keystore = bool(lg_exe and (lg_exe.parent / "keystore.json").is_file()) if eng == "lagrange" else bool(_LUCKYLILLIA_DIR.is_dir() and any((_LUCKYLILLIA_DIR / "data").glob("config_*.json")))
+    webui_port = int(st.get("webuiPort") or 3080)
+    webui_url = f"http://127.0.0.1:{webui_port}"
     qr_mtime = int(qr_file.stat().st_mtime * 1000) if (qr_file and qr_file.is_file()) else 0
-    qr_fresh = bool(qr_file and running and not st.get("loginUserId") and qr_mtime >= int(st.get("startedAt", 0) * 1000) - 2000)
+    qr_fresh = bool(eng == "lagrange" and qr_file and running and not st.get("loginUserId") and qr_mtime >= int(st.get("startedAt", 0) * 1000) - 2000)
 
     if st.get("installing"):
         phase = "installing"
@@ -7493,6 +7850,8 @@ def _get_qqbot_managed_status() -> dict:
         phase = "not_installed"
     elif running and st.get("loginUserId"):
         phase = "online"
+    elif running and eng == "luckylillia":
+        phase = "waiting_webui"
     elif running and qr_fresh:
         phase = "waiting_qr"
     elif running:
@@ -7504,7 +7863,14 @@ def _get_qqbot_managed_status() -> dict:
 
     return {
         "ok": True,
+        "engine": eng,
         "installed": installed,
+        "luckylilliaInstalled": ll_exe is not None,
+        "lagrangeInstalled": lg_exe is not None,
+        "nativeQqPath": str(st.get("nativeQqPath") or native_qq),
+        "nativeQqDetected": native_qq,
+        "webuiPort": webui_port,
+        "webuiUrl": webui_url,
         "exePath": str(exe.resolve()) if exe else "",
         "dataDir": str(QQBOT_DATA_DIR.resolve()),
         "installing": bool(st.get("installing")),

@@ -4,7 +4,7 @@
   <p><strong>更轻，更全，开箱即演的桌面 AI 舞台</strong></p>
   <p>Windows 原生桌面 AI 视觉小说舞台 &amp; 透明桌宠引擎（独立绿色包约 29 MB）</p>
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/release-v1.1.0-5b8ef4?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/release-v1.1.1-5b8ef4?style=flat-square" />
     <img alt="Platform" src="https://img.shields.io/badge/Windows-10%20%2F%2011-7c6ee6?style=flat-square" />
     <img alt="Size" src="https://img.shields.io/badge/portable-~29%20MB-3b82f6?style=flat-square" />
     <img alt="Workshop" src="https://img.shields.io/badge/workshop-online%20%C2%B7%20zero--login-10b981?style=flat-square" />
@@ -35,7 +35,7 @@
 | 视觉舞台与演出 | 透明桌宠与实时交互 |
 | :--- | :--- |
 | **2.5D 昼夜星盘舞台 &amp; 全屏事件 CG**<br />离线 Three.js 3D 星盘主界面，晨 / 午 / 黄昏 / 深夜四时段 M3 主题联动与天气粒子；支持 `2.142s` 钢琴开场、独立零拉伸全屏 CG 演幕层与 AI 控场指令 `[close_cg]` / `[cg_mode:]`。 | **亮暗自适应桌面宠物 &amp; 热区反馈**<br />一键切换透明置顶桌宠，随主界面昼夜自动切换云白/暗夜微透卡；支持自定义身体部位点击热区、AI 感知剧情动态更新反应词库、摄像头感知与长按 `T` 语音互动。 |
-| **音视频双模通话 &amp; 22 套动作 / Live2D**<br />语音与视频通话无缝互切，含书桌前景、实时声波波形与 AI 主动来电策略；内置 22 套全局鲜活立绘动作及离线 Live2D（Cubism 2/3/4/5）参数捏脸与口型同步。 | **酒馆 &amp; ComfyUI 全窗口拖放即用**<br />任意界面拖入 SillyTavern V1/V2/V3 角色卡（PNG / JSON）、世界书与预设松手即用；拖入 ComfyUI 网页工作流 JSON / API JSON / 原图 PNG 自动解析注词并记忆自绘背景描述。 |
+| **音视频双模通话 &amp; 23 套动作 / Live2D**<br />语音与视频通话无缝互切，含书桌前景、实时声波波形与 AI 主动来电策略；内置 23 套全局鲜活立绘动作（含左右张望与剧情自动转向）及离线 Live2D（Cubism 2/3/4/5）参数捏脸与口型同步。 | **酒馆 &amp; ComfyUI 全窗口拖放即用**<br />任意界面拖入 SillyTavern V1/V2/V3 角色卡（PNG / JSON）、世界书与预设松手即用；拖入 ComfyUI 网页工作流 JSON / API JSON / 原图 PNG 自动解析注词并记忆自绘背景描述。 |
 
 ---
 
@@ -71,7 +71,7 @@ flowchart LR
 | **角色工坊与体验** | 交互式拖拽 / 缩放头像取景裁剪器（默认 100% 全图起手）、双段宽卡角色库、情绪差分 `contain` 防截断、删除角色二次确认弹窗、4 阶段可回看演示引导 |
 | **存档与叙事隔离** | 按「存档 × 角色」严格隔离好感度（`-60 ~ +150`）与心境想法；支持任意节点同步回溯、8 格手动存档、上帝导演 1–4 人同台调度 |
 | **声音与图像** | 界面 / 演出 / 语音三轨独立调音与试听（23 组交互音效 + 可选 Edge-TTS）；ComfyUI 9 档画幅比例与采样器拓扑回溯注词，背景池与通话场景双向互通 |
-| **联动与热更新** | 内置 Lagrange.OneBot 托管扫码接入 QQ Bot；支持 `bridge_agent.py` 外部 AI 联动与共享日记；14 类故障自检日志中心；保留 `data/` 的应用内无损热更新 |
+| **联动与热更新** | 支持原生 QQ 账号直连（LuckyLillia 原生 QQ 内核 / 自动探测本机免托管 / Lagrange 轻量免装）；支持 `bridge_agent.py` 外部 AI 联动与共享日记；14 类故障自检日志中心；保留 `data/` 的应用内无损热更新 |
 
 ---
 
@@ -79,7 +79,7 @@ flowchart LR
 
 > 适用环境：Windows 10 / 11（系统自带 Edge WebView2），**无需安装 Python 或任何运行库**。
 
-1. 前往 [Releases 页面](https://github.com/MaKaBaKaReGou/NekoStage/releases/latest) 下载 `NekoStage-v1.1.0-win64.zip`
+1. 前往 [Releases 页面](https://github.com/MaKaBaKaReGou/NekoStage/releases/latest) 下载 `NekoStage-v1.1.1-win64.zip`
 2. 解压到非系统保护目录（例如 `D:\NekoStage\`）
 3. 双击 `NekoStage.exe` 启动，默认即可在零配置演示模式体验舞台、引导、桌宠与创意工坊；接入真实模型时前往「系统设置 → AI 大模型」填入兼容接口即可
 

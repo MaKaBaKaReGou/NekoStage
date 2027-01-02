@@ -206,8 +206,8 @@
             </svg>
           </button>
         </div>
-        <button id="btn-title-changelog" class="title-ver title-ver-btn" type="button" title="点击查看 v1.1 更新公告">
-          <span>v1.1</span>
+        <button id="btn-title-changelog" class="title-ver title-ver-btn" type="button" title="点击查看 v1.1.1 更新公告">
+          <span>v1.1.1</span>
           <span id="changelog-unread-dot" class="title-ver-dot hidden" aria-hidden="true"></span>
         </button>
       </div>
@@ -841,18 +841,21 @@
           </div>
         </div>
 
+        <div id="memo-char-filter-bar" class="memo-filter-bar" role="tablist" aria-label="按角色筛选记忆"></div>
+
         <div class="memo-columns">
           <section class="memo-panel">
             <div class="memo-panel-head">
               <div>
                 <h3>AI 的随身小本本（命名索引 · 按需检索）</h3>
-                <p class="hint-text">每条记忆都带有独立标题；对话时仅向 AI 展示轻量标题目录 + 最相关的 Top 3 正文，积攒上百条也不爆上下文，AI 也可随时按名字 `[recall: 标题]` 翻阅。</p>
+                <p class="hint-text">每条记忆自动记录当时在场角色，仅对在场角色可见，也可设为全体公共记忆；对话时仅展示轻量标题目录 + 最相关 Top 3 正文。</p>
               </div>
               <span id="memo-notes-count" class="value-pill">0 条</span>
             </div>
             <div class="memo-add-row">
               <input id="input-memo-title" class="memo-title-input" type="text" placeholder="记忆标题（可选）" />
               <input id="input-memo-add" type="text" placeholder="写下要帮 AI 记住的事实或约定（例如：主人喜欢深夜喝热可可）…" />
+              <select id="select-memo-scope" class="memo-scope-select" aria-label="记忆可见范围"></select>
               <button id="btn-memo-add" class="secondary-btn" type="button">+ 记一笔</button>
             </div>
             <div id="memo-notes-list" class="memo-list"></div>
@@ -2415,54 +2418,69 @@
               </button>
               <div class="m3-collapse-body">
                 <div class="field-label-row" style="margin-bottom: 8px;">
-                  <span class="hint-text" style="margin: 0;">支持软件内「一键扫码登录 QQ」（免装桌面 QQ）或外接 NapCatQQ / Lagrange · 共享当前角色人设、好感度、世界书与记忆</span>
+                  <span class="hint-text" style="margin: 0;">支持直接接入原生个人 QQ 账号：一键「原生 QQ 内核（LuckyLillia）」/ 免装扫码（Lagrange）或免托管自动探测本机已有协议端 · 共享人设、好感度、世界书与记忆</span>
                   <span class="inline-help-wrap">
                     <button class="inline-help-btn" type="button" aria-label="QQ Bot 配置指南">?</button>
                     <div class="inline-help-pop">
-                      <strong>两种方式接入 QQ 机器人</strong>
-                      <p><b>方式一（推荐 · 零配置扫码）</b>：直接点上方「一键下载并扫码登录」，软件自动部署内置 <code>Lagrange.OneBot</code> 并配好端口，手机 QQ 扫弹窗里的二维码即可上线聊天。<br/><b>方式二（已有 NapCatQQ）</b>：在 NapCatQQ 启用 HTTP 服务器（默认 <code>:3000</code>）与 HTTP 上报（填入下方上报地址 <code>:18765/onebot</code>），然后点「应用并启停」。</p>
+                      <strong>三种方式直接接入原生 QQ 账号</strong>
+                      <p><b>方式一（推荐 · 原生 QQ 内核）</b>：选「原生 QQ 内核 · LuckyLillia」，自动识别本机已装的官方 64 位桌面 QQ，按需拉取 4 MB 轻量启动器并自动配好 OneBot 端口，扫码即登原生 QQ 号，稳定免掉签。<br/><b>方式二（免托管 · 自动探测本机）</b>：如果你电脑上已在运行 LuckyLillia / NapCatQQ / Lagrange，直接点「自动探测本机 QQ」，无需软件托管任何进程，秒识账号自动接通。<br/><b>方式三（轻量免装扫码）</b>：没装桌面 QQ 时可切「轻量免装 · Lagrange」在软件内直接出码扫码。</p>
                     </div>
                   </span>
                 </div>
 
-                <!-- 方式一：软件内一键扫码登录（内置 Lagrange.OneBot 自动托管） -->
+                <!-- 原生 QQ 账号直连（原生 QQ 内核 LuckyLillia / 轻量免装 Lagrange / 免托管探测） -->
                 <div id="qqbot-qr-card" class="qqbot-qr-card">
                   <div class="qqbot-qr-head">
                     <div class="qqbot-qr-title-wrap">
-                      <span class="qqbot-qr-title">软件内一键扫码登录 QQ</span>
+                      <span class="qqbot-qr-title">原生 QQ 账号一键直连</span>
                       <span id="qqbot-managed-phase-pill" class="value-pill">检测中…</span>
                     </div>
                     <div class="qqbot-qr-actions">
-                      <button id="btn-qqbot-qr-start" class="primary-btn" type="button">一键扫码登录</button>
+                      <button id="btn-qqbot-discover" class="secondary-btn" type="button" title="免托管：自动扫描本机已运行的 LuckyLillia / NapCatQQ / Lagrange OneBot 端口并直连">自动探测本机 QQ</button>
+                      <button id="btn-qqbot-qr-start" class="primary-btn" type="button">一键启动原生 QQ</button>
+                      <button id="btn-qqbot-qr-webui" class="secondary-btn hidden" type="button">打开登录面板</button>
                       <button id="btn-qqbot-qr-stop" class="secondary-btn hidden" type="button">停止登录器</button>
                       <button id="btn-qqbot-qr-logout" class="secondary-btn hidden" type="button">切换 QQ 号</button>
-                      <button id="btn-qqbot-qr-opendir" class="mini-pill-btn" type="button" title="打开 data/qqbot/ 目录（可手动放置 Lagrange.OneBot.exe）">打开目录</button>
+                      <button id="btn-qqbot-qr-opendir" class="mini-pill-btn" type="button" title="打开 data/qqbot/ 目录">打开目录</button>
                     </div>
+                  </div>
+
+                  <div class="qqbot-engine-row">
+                    <div class="segmented-control qqbot-engine-seg" role="group" aria-label="QQ 直连引擎">
+                      <button id="btn-qqbot-engine-native" class="seg-btn active" type="button">原生 QQ 内核 (推荐)</button>
+                      <button id="btn-qqbot-engine-lagrange" class="seg-btn" type="button">轻量免装 (Lagrange)</button>
+                    </div>
+                    <div id="qqbot-native-status" class="qqbot-native-status">正在检测本机原生 QQ 客户端…</div>
                   </div>
 
                   <div id="qqbot-install-progress-wrap" class="qqbot-install-progress hidden">
                     <div class="qqbot-progress-track">
                       <div id="qqbot-install-progress-bar" class="qqbot-progress-bar" style="width: 0%;"></div>
                     </div>
-                    <div id="qqbot-install-progress-text" class="hint-text" style="margin: 4px 0 0;">准备下载内置 QQ 协议端…</div>
+                    <div id="qqbot-install-progress-text" class="hint-text" style="margin: 4px 0 0;">准备下载原生 QQ 接入组件…</div>
                   </div>
 
                   <div id="qqbot-qr-stage" class="qqbot-qr-stage hidden">
                     <div id="qqbot-qr-img-box" class="qqbot-qr-img-box">
                       <img id="qqbot-qr-img" class="qqbot-qr-img hidden" alt="QQ 扫码登录二维码" />
-                      <div id="qqbot-qr-placeholder" class="qqbot-qr-placeholder">正在生成登录二维码…</div>
+                      <div id="qqbot-qr-placeholder" class="qqbot-qr-placeholder">正在准备登录…</div>
                     </div>
                     <div class="qqbot-qr-info">
                       <div id="qqbot-qr-headline" class="qqbot-qr-headline">请使用手机 QQ 扫描二维码</div>
-                      <p id="qqbot-qr-desc" class="hint-text" style="margin: 4px 0 8px;">登录成功后会自动接通 OneBot 端口并开始陪聊；建议用小号扫码。下次启动自动复用本地登录态，免重复扫码。</p>
+                      <p id="qqbot-qr-desc" class="hint-text" style="margin: 4px 0 8px;">登录成功后会自动接通 OneBot 本地端口并开始陪聊；建议用小号登录。下次启动自动复用登录态，免重复扫码。</p>
                       <div id="qqbot-online-badge" class="qqbot-online-badge hidden"></div>
                       <div id="qqbot-managed-logs" class="qqbot-managed-logs hidden"></div>
                     </div>
                   </div>
 
-                  <details class="qqbot-sign-details">
-                    <summary>高级：自定义签名服务器地址（如扫码提示版本过低或签名超时再修改）</summary>
-                    <div class="field" style="margin-top: 8px; margin-bottom: 0;">
+                  <details id="qqbot-sign-details" class="qqbot-sign-details">
+                    <summary>高级：原生 QQ 路径 / 自定义 Lagrange 签名服</summary>
+                    <div class="field" style="margin-top: 8px; margin-bottom: 6px;">
+                      <label for="input-qqbot-native-qq-path">本机官方 QQ.exe 路径（留空则自动探测或切直连模式）</label>
+                      <input id="input-qqbot-native-qq-path" type="text" placeholder="自动检测，例如 C:\Program Files\Tencent\QQNT\QQ.exe" />
+                    </div>
+                    <div class="field" style="margin-top: 6px; margin-bottom: 0;">
+                      <label for="input-qqbot-sign-url">Lagrange 签名服务器地址（仅切换轻量免装模式时使用）</label>
                       <input id="input-qqbot-sign-url" type="text" placeholder="https://sign.lagrangecore.org/api/sign/30366" value="https://sign.lagrangecore.org/api/sign/30366" />
                     </div>
                   </details>
@@ -3063,6 +3081,28 @@
                 <div class="segmented-control ce-mode-seg" role="group" aria-label="装扮形象类型">
                   <button id="btn-ce-mode-sprite" class="seg-btn active" type="button">静态差分立绘</button>
                   <button id="btn-ce-mode-live2d" class="seg-btn" type="button">Live2D 动态模型</button>
+                </div>
+              </div>
+
+              <!-- 角色立绘默认朝向与多人转向设置（v1.1.1） -->
+              <div class="ce-facing-bar">
+                <span class="ce-facing-label-wrap">
+                  <span class="ce-render-mode-label">立绘默认朝向</span>
+                  <span class="inline-help-wrap">
+                    <button class="inline-help-btn" type="button" aria-label="立绘朝向说明">?</button>
+                    <div class="inline-help-pop">
+                      <strong>立绘默认朝向与智能对向转向</strong>
+                      <p>正面直向立绘默认不自动翻转；设为「原图朝左」或「原图朝右」时，多人同台入场会自动按左右站位转向面向中央伙伴，AI 也可在剧情中主动控制转身（<code>[facing:]</code>）或环顾四周（<code>[motion:look_around]</code>）。</p>
+                    </div>
+                  </span>
+                </span>
+                <div class="ce-facing-controls">
+                  <div class="segmented-control ce-facing-seg" role="group" aria-label="立绘默认朝向">
+                    <button id="btn-ce-facing-front" class="seg-btn active" type="button">正面直向</button>
+                    <button id="btn-ce-facing-left" class="seg-btn" type="button">原图朝左</button>
+                    <button id="btn-ce-facing-right" class="seg-btn" type="button">原图朝右</button>
+                  </div>
+                  <button id="btn-ce-facing-preview-turn" class="mini-pill-btn" type="button">⇄ 预览转身</button>
                 </div>
               </div>
 
@@ -4123,7 +4163,7 @@
           <div class="about-modal-brand">
             <img class="about-modal-logo" src="./assets/logo.png" alt="NekoStage" />
             <div>
-              <h3 id="changelog-modal-title" class="about-modal-title">NekoStage 更新公告 <span class="about-ver-badge">v1.1.0</span></h3>
+              <h3 id="changelog-modal-title" class="about-modal-title">NekoStage 更新公告 <span class="about-ver-badge">v1.1.1</span></h3>
               <p class="about-modal-sub">版本更新日志与重点功能速览 · By <strong>ともこ</strong></p>
             </div>
           </div>
@@ -4137,7 +4177,7 @@
               <div class="updater-info">
                 <div class="updater-title-row">
                   <span class="updater-title">软件在线更新</span>
-                  <span id="updater-runtime-badge" class="updater-badge">当前 v1.1.0</span>
+                  <span id="updater-runtime-badge" class="updater-badge">当前 v1.1.1</span>
                   <span id="updater-state-pill" class="updater-state-pill">待检查</span>
                 </div>
                 <p id="updater-status-text" class="updater-status-text">支持多线路国内加速容灾；应用内更新全程保留 <code>data/</code> 存档、角色卡与设置。</p>
@@ -4186,8 +4226,22 @@
 
           <div class="changelog-release">
             <div class="changelog-rel-head">
-              <span class="changelog-rel-ver">v1.1.0 · 创意工坊免登生态与管理中心版</span>
+              <span class="changelog-rel-ver">v1.1.1 · 多角色同台站位、头像取景与记忆隔离精修版</span>
               <span class="changelog-rel-tag latest">最新</span>
+            </div>
+            <ul class="changelog-list">
+              <li><b>修复多人同台角色站位上浮</b>：以单人中景底边为基准锁定 2–4 人同台的脚部地平线（含 800px 以下小窗媒体查询），保留近景/中景/远景连续 <code>top</code> 缩放过渡，彻底解决新角色入场后全员整体抬高的问题。</li>
+              <li><b>多角色记忆可见性隔离与筛选</b>：小本本笔记与历史压缩卷宗新增 <code>participants</code> 在场角色记录（对话历史同步记录 <code>presentCharIds</code>），仅向当时在场角色与「全体公共」范围开放提示词注入和 <code>[recall:]</code> 检索；兼容旧存档（无标记默认全体公共），并在回忆录新增角色筛选栏与手动记事范围下拉框。</li>
+              <li><b>全局角色头像默认头部取景</b>：为角色库、上帝导演白名单、在场列表、角色切换、音视频通话等 9 处角色头像统一补齐 <code>object-position: center top</code>，解决竖版全身立绘作头像时误裁切到腰裙位置的问题。</li>
+              <li><b>角色默认朝向、智能对向转向与环顾四周动作</b>：角色工坊新增「立绘默认朝向（正面直向 / 原图朝左 / 原图朝右）」与「预览转身」；多人同台入场按屏幕左右站位自动转向面向中央（气泡与名牌保持正向绝不镜像），新增第 23 套演出动作 <code>look_around</code>（往四周看左右张望）及 AI 剧情朝向指令 <code>[facing: left|right|away|toward:角色名|center]</code>（附平滑 2.5D 转身过渡动画）。</li>
+              <li><b>原生 QQ 账号直连升级（原生内核 + 免托管探测）</b>：QQ 接入新增推荐「原生 QQ 内核（LuckyLillia）」自动识别本机官方 64 位桌面 QQ 稳定扫码直连，并新增「自动探测本机 QQ」一键免托管发现已运行的 LuckyLillia / NapCatQQ / Lagrange 端口；同步保留轻量免装 Lagrange 备选。</li>
+            </ul>
+          </div>
+
+          <div class="changelog-release">
+            <div class="changelog-rel-head">
+              <span class="changelog-rel-ver">v1.1.0 · 创意工坊免登生态与管理中心版</span>
+              <span class="changelog-rel-tag">历史</span>
             </div>
             <ul class="changelog-list">
               <li><b>免登一键投稿直传网关（零 GitHub 账号门槛）</b>：内置官方免登直传通道，支持在客户端内直接挑选本地角色卡（PNG / JSON）、酒馆世界书、破甲预设、场景背景与扩展插件（或上传外部文件）提交审核；自动校验格式与体积上限并建立独立审核 PR，合并后全网即刻生效，离线时亦支持一键导出规范投稿包兜底。</li>

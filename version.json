@@ -1,16 +1,17 @@
 {
-  "version": "1.1.0",
-  "tag": "v1.1.0",
-  "publishedAt": "2026-12-29",
+  "version": "1.1.1",
+  "tag": "v1.1.1",
+  "publishedAt": "2027-01-02",
   "repo": "MaKaBaKaReGou/NekoStage",
-  "releaseUrl": "https://github.com/MaKaBaKaReGou/NekoStage/releases/tag/v1.1.0",
-  "zipAssetName": "NekoStage-v1.1.0-win64.zip",
-  "downloadUrl": "https://github.com/MaKaBaKaReGou/NekoStage/releases/download/v1.1.0/NekoStage-v1.1.0-win64.zip",
-  "sourceZipUrl": "https://github.com/MaKaBaKaReGou/NekoStage/archive/refs/tags/v1.1.0.zip",
+  "releaseUrl": "https://github.com/MaKaBaKaReGou/NekoStage/releases/tag/v1.1.1",
+  "zipAssetName": "NekoStage-v1.1.1-win64.zip",
+  "downloadUrl": "https://github.com/MaKaBaKaReGou/NekoStage/releases/download/v1.1.1/NekoStage-v1.1.1-win64.zip",
+  "sourceZipUrl": "https://github.com/MaKaBaKaReGou/NekoStage/archive/refs/tags/v1.1.1.zip",
   "notes": [
-    "免登一键投稿直传网关：内置官方免登投稿通道，无需 GitHub 账号即可在客户端内直接投稿本地角色卡（PNG/JSON）、酒馆世界书、破甲预设、场景背景与扩展插件，自动生成审核 PR 并保留离线导出投稿包兜底。",
-    "创意工坊四视图管理中心（社区广场 / 我的下载 / 插件管理 / 我的投稿）：新增「我的下载」集中管理全部已导入内容（分类筛选、定位打开、单条/批量更新、一键删除且重装不堆叠）；新增「插件管理」独立页并与系统设置双向实时同步，支持热重载、启停与彻底删除（兼容目录与单文件 .js 插件）。",
-    "创作者编辑密钥与双向版本更新：投稿自动在本机生成并保存编辑密钥（服务端仅存 SHA-256 哈希），创作者可随时在「我的投稿」发布新版本、填更新日志或跨设备认领密钥（更新插件时自动同步 plugin.json 版本号并清理废弃旧文件）；玩家端在广场、我的下载与插件管理三处同步亮起更新提示，支持一键「全部更新」。",
-    "防误删与体验精修：角色工坊删除角色新增二次确认弹窗；5 项官方工坊示例全面升级 v1.1.0 并配齐专属矢量封面；精修投稿弹窗空白引导、角色卡导出格式胶囊分段控件、全浅色/白天主题状态徽章对比度及工坊工具栏横向排版。"
+    "修复多人同台角色站位上浮：以单人中景底边为基准锁齐 2–4 人同台的脚部地平线（含 800px 以下小窗媒体查询），保留近景/中景/远景连续 top 缩放过渡，杜绝新角色入场后全员抬高。",
+    "多角色记忆可见性隔离与筛选：小本本笔记与历史压缩卷宗自动记录 participants 在场角色，对话消息记录 presentCharIds，仅向在场角色与全体公共范围注入提示词和开放 [recall:] 检索；兼容旧存档并新增角色筛选栏与记事可见范围选择器。",
+    "全局角色头像默认头部取景：统一为 9 处角色头像容器补齐 object-position: center top，解决竖版全身立绘作为头像时默认裁切到腰裙部位的问题。",
+    "角色默认朝向、智能对向转向与环顾四周动作：角色工坊新增立绘默认朝向设置与预览转身，多人同台入场按站位自动面向中央且气泡名牌不镜像；新增第 23 套演出动作 look_around 与 AI 剧情朝向指令 [facing: left|right|away|toward:角色名|center]（含 2.5D 平滑转身动画）。",
+    "原生 QQ 账号直连升级：新增原生 QQ 内核（LuckyLillia）自动识别本机官方桌面 QQ 稳定直连，以及「自动探测本机 QQ」免托管一键发现已运行 OneBot 端口，保留轻量免装 Lagrange 备选。"
   ]
 }

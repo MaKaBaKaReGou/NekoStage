@@ -166,6 +166,7 @@ const BUILTIN_CHARACTERS = [
     name: '猫猫',
     desc: 'NekoStage 官方伴侣 · 蓝白水手服银发猫娘，毒舌俏皮又护短',
     avatar: './assets/scenes/gemini_avatar.jpg',
+    defaultFacing: 'left',
     sprites: {
       neutral: './assets/sprites/neko_neutral.png',
       happy: './assets/sprites/neko_happy.png',
@@ -670,8 +671,9 @@ function normalizeState(parsed) {
           )
             ? BUILTIN_CHARACTERS[0].systemPrompt
             : (c.systemPrompt || BUILTIN_CHARACTERS[0].systemPrompt),
+          defaultFacing: normalizeCharFacing(c.defaultFacing, c.id),
         }
-      : c))
+      : { ...c, defaultFacing: normalizeCharFacing(c.defaultFacing, c.id) }))
     : structuredClone(BUILTIN_CHARACTERS)).map(normalizeCharacterOutfits);
   return {
     ...structuredClone(DEFAULT_STATE),
@@ -759,6 +761,9 @@ function normalizeState(parsed) {
             ...n,
             title: n.title || String(n.text || '').replace(/[（(][^）)]*[）)]/g, '').trim().slice(0, 12) || '随身备忘',
             keywords: Array.isArray(n.keywords) ? n.keywords : [],
+            participants: Array.isArray(n.participants)
+              ? [...new Set(n.participants.map((id) => String(id || '').trim()).filter(Boolean))]
+              : [],
           }))
         : [],
       archives: Array.isArray(parsed.memory?.archives)
@@ -766,6 +771,9 @@ function normalizeState(parsed) {
             ...a,
             title: a.title || `过往卷宗 #${idx + 1}`,
             keywords: Array.isArray(a.keywords) ? a.keywords : [],
+            participants: Array.isArray(a.participants)
+              ? [...new Set(a.participants.map((id) => String(id || '').trim()).filter(Boolean))]
+              : [],
           }))
         : [],
     },
@@ -1160,6 +1168,8 @@ const els = {
   memoCompressStatus: $('memo-compress-status'),
   memoNotesCount: $('memo-notes-count'),
   memoArchivesCount: $('memo-archives-count'),
+  memoCharFilterBar: $('memo-char-filter-bar'),
+  selectMemoScope: $('select-memo-scope'),
   inputMemoTitle: $('input-memo-title'),
   inputMemoAdd: $('input-memo-add'),
   btnMemoAdd: $('btn-memo-add'),
@@ -1230,6 +1240,10 @@ const els = {
   btnCeDelOutfit: $('btn-ce-del-outfit'),
   btnCeModeSprite: $('btn-ce-mode-sprite'),
   btnCeModeLive2d: $('btn-ce-mode-live2d'),
+  btnCeFacingFront: $('btn-ce-facing-front'),
+  btnCeFacingLeft: $('btn-ce-facing-left'),
+  btnCeFacingRight: $('btn-ce-facing-right'),
+  btnCeFacingPreviewTurn: $('btn-ce-facing-preview-turn'),
   ceL2dConfigPanel: $('ce-l2d-config-panel'),
   btnCeL2dImportFolder: $('btn-ce-l2d-import-folder'),
   btnCeL2dImportZip: $('btn-ce-l2d-import-zip'),
@@ -1917,6 +1931,7 @@ function parseSingleBeatChunk(rawChunk, validEmoSet, fallbackEmo = 'neutral', de
   let fx = '';
   let outfit = '';
   let motion = '';
+  let facing = '';
   let ttsText = '';
 
   const spMatch = chunk.match(/\[speaker\s*:\s*([^\]]+)\]/i);
@@ -1943,6 +1958,12 @@ function parseSingleBeatChunk(rawChunk, validEmoSet, fallbackEmo = 'neutral', de
   if (motionMatch) {
     motion = motionMatch[1].trim();
     chunk = chunk.replace(motionMatch[0], '').trim();
+  }
+
+  const facingMatch = chunk.match(/\[(?:facing|face|turn|朝向|转身)\s*:\s*([^\]]+)\]/i);
+  if (facingMatch) {
+    facing = facingMatch[1].trim();
+    chunk = chunk.replace(facingMatch[0], '').trim();
   }
 
   const ttsMatch = chunk.match(/\[tts\s*:\s*([\s\S]*?)\]/i);
@@ -1977,10 +1998,15 @@ function parseSingleBeatChunk(rawChunk, validEmoSet, fallbackEmo = 'neutral', de
     motion = motionAfter[1].trim();
     chunk = chunk.slice(motionAfter[0].length).trim();
   }
+  const facingAfter = chunk.match(/^\s*\[(?:facing|face|turn|朝向|转身)\s*:\s*([^\]]+)\]\s*/i);
+  if (facingAfter) {
+    facing = facingAfter[1].trim();
+    chunk = chunk.slice(facingAfter[0].length).trim();
+  }
 
   // 清理尾随未闭合标签（流式输出防闪烁）
-  chunk = chunk.replace(/\s*\[(?:tts|fx|outfit|换装|装扮|motion|move|pose|动作|time|clock|时间|vc_bg|bg|gen_cg|gen_bg|close_cg|hide_cg|cg_mode|cg|收起CG|关闭CG|web_search|agent|choices|mood|bond|camera|memo|recall|calendar|enter|leave|speaker|call|call_cam|call_mode|act|chapter|scene_title)\b[^\]]*$/i, '').trim();
-  if (!chunk && !outfit && !motion) return null;
+  chunk = chunk.replace(/\s*\[(?:tts|fx|outfit|换装|装扮|motion|move|pose|动作|facing|face|turn|朝向|转身|time|clock|时间|vc_bg|bg|gen_cg|gen_bg|close_cg|hide_cg|cg_mode|cg|收起CG|关闭CG|web_search|agent|choices|mood|bond|camera|memo|recall|calendar|enter|leave|speaker|call|call_cam|call_mode|act|chapter|scene_title)\b[^\]]*$/i, '').trim();
+  if (!chunk && !outfit && !motion && !facing) return null;
 
   return {
     speakerRef,
@@ -1988,6 +2014,7 @@ function parseSingleBeatChunk(rawChunk, validEmoSet, fallbackEmo = 'neutral', de
     fx,
     outfit,
     motion,
+    facing,
     ttsText,
     text: chunk,
   };
@@ -2341,6 +2368,7 @@ function parseEmotionAndText(raw, charObj = getActiveCharacter()) {
         fx: subIdx === 0 ? parsedBeat.fx : 'none',
         outfit: subIdx === 0 ? parsedBeat.outfit : '',
         motion: subIdx === 0 ? parsedBeat.motion : '',
+        facing: subIdx === 0 ? parsedBeat.facing : '',
         ttsText: subIdx === 0 ? parsedBeat.ttsText : '',
         text: sub,
       });
@@ -2355,6 +2383,7 @@ function parseEmotionAndText(raw, charObj = getActiveCharacter()) {
     fx,
     outfitCmd,
     motionCmd: beats.find((b) => b.motion)?.motion || '',
+    facingCmd: beats.find((b) => b.facing)?.facing || '',
     text: combinedText,
     ttsText,
     switchBgId,
@@ -2616,7 +2645,75 @@ const STAGE_MOTION_LIBRARY = [
   { id: 'bow', kind: 'action', label: '礼貌鞠躬', desc: '认真俯身行礼或诚恳道歉再起身', duration: 1120, shake: false, aliases: ['apologize', '鞠躬', '行礼'] },
   { id: 'twirl', kind: 'action', label: '轻快转圈', desc: '俏皮左右摇摆轻快转圈展示衣服或好心情', duration: 1080, shake: false, aliases: ['spin', 'sway', 'dance', '转圈', '摇摆'] },
   { id: 'rush_in', kind: 'action', label: '猛冲扑近', desc: '蓄力猛地扑向镜头并伴随微震再轻弹回稳', duration: 860, shake: true, aliases: ['pounce', 'lunge', 'charge', '冲过来', '扑过来'] },
+  { id: 'look_around', kind: 'action', label: '环顾四周', desc: '轻快转身左右张望观察周围环境再自然回正', duration: 2450, shake: false, aliases: ['lookaround', 'glance_around', 'scan', '四周看', '往四周看', '左顾右盼', '张望'] },
 ];
+
+function normalizeCharFacing(val, charId = '') {
+  const v = String(val || '').trim().toLowerCase();
+  if (v === 'left' || v === 'right' || v === 'front') return v;
+  return charId === 'nekostage-official' ? 'left' : 'front';
+}
+
+function computeActorFacingFlipped(actor, ch, slotIdx, count, actors = []) {
+  const base = normalizeCharFacing(ch?.defaultFacing, ch?.id);
+  const slotPct = getSlotPercentForCount(slotIdx, count);
+  const ovRaw = String(actor?.facingOverride || '').trim().toLowerCase();
+  let desiredDir = 'base';
+  if (ovRaw === 'left' || ovRaw === 'right') {
+    desiredDir = ovRaw;
+  } else if (ovRaw === 'away') {
+    desiredDir = slotPct < 50 ? 'left' : (slotPct > 50 ? 'right' : (base === 'left' ? 'right' : 'left'));
+  } else if (ovRaw.startsWith('toward:')) {
+    const tgtRef = ovRaw.slice(7).trim();
+    const tgtIdx = (actors || []).findIndex((a) => String(a?.charId || '').toLowerCase() === tgtRef);
+    if (tgtIdx >= 0 && tgtIdx !== slotIdx) {
+      const tgtPct = getSlotPercentForCount(tgtIdx, count);
+      if (tgtPct > slotPct + 1) desiredDir = 'right';
+      else if (tgtPct < slotPct - 1) desiredDir = 'left';
+    }
+  } else if (count >= 2 && (base === 'left' || base === 'right')) {
+    desiredDir = slotPct < 48 ? 'right' : (slotPct > 52 ? 'left' : 'base');
+  }
+
+  if (desiredDir === 'base') return false;
+  if (base === 'left') return desiredDir === 'right';
+  if (base === 'right') return desiredDir === 'left';
+  return desiredDir === 'right';
+}
+
+function applyActorFacingDirective(charId, rawFacingRef, { playSfx = true } = {}) {
+  const ref = String(rawFacingRef || '').trim();
+  if (!ref) return false;
+  const dir = ensureDirectorState();
+  const targetId = charId || dir.speakingCharId || state.activeCharId;
+  const actor = dir.onstage.find((a) => a.charId === targetId);
+  if (!actor) return false;
+  const low = ref.toLowerCase();
+  let nextOv = '';
+  if (/^(left|左|朝左|向左)$/.test(low)) {
+    nextOv = 'left';
+  } else if (/^(right|右|朝右|向右)$/.test(low)) {
+    nextOv = 'right';
+  } else if (/^(away|背身|背对|转身背对|背过身|向外)$/.test(low)) {
+    nextOv = 'away';
+  } else if (/^(center|auto|reset|middle|默认|居中|恢复|回正|面向中央)$/.test(low)) {
+    nextOv = '';
+  } else if (/^(toward|to|look_at|看向|转向|面向)\s*[:：]\s*/.test(low)) {
+    const tgtName = ref.replace(/^[^:：]+[:：]\s*/, '').trim();
+    const tgtChar = findCharacterByRef(tgtName, false);
+    if (tgtChar) nextOv = `toward:${tgtChar.id}`;
+  } else {
+    const tgtChar = findCharacterByRef(ref, false);
+    if (tgtChar) nextOv = `toward:${tgtChar.id}`;
+  }
+  const prevOv = String(actor.facingOverride || '');
+  actor.facingOverride = nextOv;
+  renderStageCast();
+  if (playSfx && prevOv !== nextOv) {
+    playChime('swoosh', 0.65);
+  }
+  return true;
+}
 
 const STAGE_MOTION_ACTION_CLASSES = [
   ...STAGE_MOTION_LIBRARY.filter((m) => m.kind === 'action').map((m) => `act-motion-${m.id}`),
@@ -2823,6 +2920,19 @@ function triggerStageActorMotion(charId, rawMotionRef) {
   }
 
   let played = false;
+  if (spec.id === 'look_around') {
+    if (node) {
+      const turnWrap = node.querySelector('.actor-turn-anim-wrap');
+      if (turnWrap) played = applyMotionToWrapPair(null, turnWrap, spec) || played;
+    }
+    if (vcActWrap) {
+      played = applyMotionToWrapPair(null, vcActWrap, spec) || played;
+    }
+    if (!played) return false;
+    playChime('swoosh', 0.65);
+    if (node) trackStageLive2DMotion((spec.duration || 2450) + 120);
+    return true;
+  }
   if (node) {
     played = applyMotionToWrapPair(null, node.querySelector('.actor-action-wrap'), spec) || played;
   }
@@ -2906,7 +3016,11 @@ function renderStageCast({ animateEnterIds = [], fxCharId = '', fxEmo = '', fxId
               <div class="actor-breath-wrap">
                 <div class="ba-fx-anchor"></div>
                 <span class="actor-name-hover"></span>
-                <img class="actor-sprite-img" alt="" />
+                <div class="actor-facing-wrap" data-flipped="0">
+                  <div class="actor-turn-anim-wrap">
+                    <img class="actor-sprite-img" alt="" />
+                  </div>
+                </div>
                 <div class="actor-fallback-card hidden">
                   <img class="actor-fallback-avatar" alt="" />
                   <span class="actor-fallback-name"></span>
@@ -2964,6 +3078,20 @@ function renderStageCast({ animateEnterIds = [], fxCharId = '', fxEmo = '', fxId
 
     const hoverEl = node.querySelector('.actor-name-hover');
     if (hoverEl) hoverEl.textContent = ch.name;
+    const facingWrap = node.querySelector('.actor-facing-wrap');
+    if (facingWrap) {
+      const prevFlipped = facingWrap.dataset.flipped === '1';
+      const nextFlipped = computeActorFacingFlipped(actor, ch, slotIdx, count, actors);
+      facingWrap.dataset.flipped = nextFlipped ? '1' : '0';
+      if (!isNew && enableCurve && prevFlipped !== nextFlipped) {
+        const turnCls = nextFlipped ? 'actor-turning-to-flip' : 'actor-turning-to-normal';
+        facingWrap.classList.remove('actor-turning-to-flip', 'actor-turning-to-normal');
+        void facingWrap.offsetWidth;
+        facingWrap.classList.add(turnCls);
+        setTimeout(() => facingWrap.classList.remove(turnCls), 480);
+        hasCurveMotion = true;
+      }
+    }
     const imgEl = node.querySelector('.actor-sprite-img');
     const fbEl = node.querySelector('.actor-fallback-card');
     if (isL2d) {
@@ -5024,6 +5152,9 @@ function showQueuedSegment(idx, { skipType = false, autoSpeak = true } = {}) {
       if (seg.outfit) {
         setCharOutfit(speakerChar, seg.outfit, { announce: true, logEvent: true, playSfx: true, byAi: true });
       }
+      if (seg.facing) {
+        applyActorFacingDirective(speakerChar.id, seg.facing);
+      }
       setEmotion(seg.emotion || 'neutral', true, speakerChar.id, { fxId: seg.fx || '' });
       if (seg.motion) {
         triggerStageActorMotion(speakerChar.id, seg.motion);
@@ -5588,6 +5719,56 @@ let calViewYear = new Date().getFullYear();
 let calViewMonth = new Date().getMonth(); // 0..11
 let calSelectedDate = ''; // '' = 全部记录，或 'YYYY-MM-DD'
 let chronicleActiveTab = 'log'; // 'log' | 'memo'
+let memoCharFilter = 'all'; // 'all' | 'public' | <charId>
+
+function normalizeParticipantsList(list) {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.map((x) => String(x || '').trim()).filter(Boolean))];
+}
+
+function getCurrentOnstageCharIds() {
+  const dir = ensureDirectorState();
+  const ids = normalizeParticipantsList((dir.onstage || []).map((a) => a?.charId));
+  if (ids.length) return ids;
+  return state.activeCharId ? [String(state.activeCharId)] : [];
+}
+
+function sameMemoryScope(a, b) {
+  const na = normalizeParticipantsList(a).sort();
+  const nb = normalizeParticipantsList(b).sort();
+  if (na.length !== nb.length) return false;
+  return na.every((v, i) => v === nb[i]);
+}
+
+function isMemoryVisibleToChar(item, charId) {
+  if (!charId) return true;
+  const parts = normalizeParticipantsList(item?.participants);
+  if (!parts.length) return true;
+  return parts.includes(String(charId));
+}
+
+function isMessageVisibleToChar(msg, charId) {
+  if (!charId || !msg || msg.role === 'system_event') return true;
+  const parts = normalizeParticipantsList(msg.presentCharIds);
+  if (!parts.length) return true;
+  return parts.includes(String(charId));
+}
+
+function formatMemoryParticipantsBadges(participants) {
+  const parts = normalizeParticipantsList(participants);
+  if (!parts.length) return [{ label: '全体公共', isPublic: true }];
+  return parts.map((cid) => {
+    const ch = state.characters.find((c) => c.id === cid);
+    return { label: ch?.name || cid, isPublic: false };
+  });
+}
+
+function matchesMemoFilter(item) {
+  if (memoCharFilter === 'all') return true;
+  const parts = normalizeParticipantsList(item?.participants);
+  if (memoCharFilter === 'public') return parts.length === 0;
+  return parts.length === 0 || parts.includes(memoCharFilter);
+}
 
 function ensureMemoryState() {
   if (!state.memory || typeof state.memory !== 'object') {
@@ -5659,7 +5840,7 @@ function updateQuickCompressBadge() {
   }
 }
 
-function addAiMemoNote(textOrObj, source = 'ai', dateKey = getTodayDateKey(), explicitTitle = '') {
+function addAiMemoNote(textOrObj, source = 'ai', dateKey = getTodayDateKey(), explicitTitle = '', explicitParticipants = null) {
   const isObj = textOrObj && typeof textOrObj === 'object';
   const cleaned = String(isObj ? textOrObj.text : textOrObj || '').trim();
   if (!cleaned) return false;
@@ -5668,10 +5849,15 @@ function addAiMemoNote(textOrObj, source = 'ai', dateKey = getTodayDateKey(), ex
   const keywords = Array.isArray(textOrObj?.keywords) && textOrObj.keywords.length
     ? textOrObj.keywords
     : extractMemoryKeywords(title, cleaned);
+  const participants = Array.isArray(explicitParticipants)
+    ? normalizeParticipantsList(explicitParticipants)
+    : (isObj && Array.isArray(textOrObj.participants)
+      ? normalizeParticipantsList(textOrObj.participants)
+      : (source === 'ai' ? getCurrentOnstageCharIds() : []));
 
   const mem = ensureMemoryState();
-  // 同标题或完全同正文时直接更新合并，防止积攒重复垃圾记忆
-  const dupIdx = mem.notes.findIndex((n) => n.text === cleaned || (n.title && n.title === title));
+  // 同可见范围下同标题或完全同正文时合并更新，不同角色隔离存放互不串改
+  const dupIdx = mem.notes.findIndex((n) => sameMemoryScope(n.participants, participants) && (n.text === cleaned || (n.title && n.title === title)));
   if (dupIdx >= 0) {
     const prev = mem.notes[dupIdx];
     const mergedText = prev.text === cleaned ? prev.text : `${prev.text}；${cleaned}`.slice(0, 220);
@@ -5680,6 +5866,7 @@ function addAiMemoNote(textOrObj, source = 'ai', dateKey = getTodayDateKey(), ex
       title,
       text: mergedText,
       keywords: [...new Set([...(prev.keywords || []), ...keywords])].slice(0, 12),
+      participants,
       dateKey,
       createdAt: formatSaveTimestamp(),
     };
@@ -5691,6 +5878,7 @@ function addAiMemoNote(textOrObj, source = 'ai', dateKey = getTodayDateKey(), ex
     id: `memo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     title,
     keywords,
+    participants,
     text: cleaned,
     dateKey,
     source,
@@ -5723,7 +5911,7 @@ function scoreMemoryRelevance(queryText, item) {
   return score;
 }
 
-function lookupMemoryByRecall(ref) {
+function lookupMemoryByRecall(ref, targetCharId = '') {
   const q = String(ref || '').trim();
   if (!q) return null;
   const mem = ensureMemoryState();
@@ -5733,42 +5921,55 @@ function lookupMemoryByRecall(ref) {
     const idx = Number(codeMatch[2]) - 1;
     if (kind === 'M' && mem.notes[idx]) {
       const n = mem.notes[idx];
+      if (!isMemoryVisibleToChar(n, targetCharId)) {
+        return '[记忆查阅：未在你的记忆中找到对应条目]';
+      }
       return `[记忆查阅 M${idx + 1} · ${n.title} (${n.dateKey || ''})]\n${n.text}`;
     }
     if (kind === 'A' && mem.archives[idx]) {
       const a = mem.archives[idx];
+      if (!isMemoryVisibleToChar(a, targetCharId)) {
+        return '[记忆查阅：未在你的记忆中找到对应条目]';
+      }
       return `[卷宗查阅 A${idx + 1} · ${a.title} (${a.rangeLabel || ''})]\n${a.summary}`;
     }
   }
   const low = q.toLowerCase();
   const matchedNotes = mem.notes
-    .map((n, i) => ({ code: `M${i + 1}`, title: n.title, date: n.dateKey, body: n.text, s: scoreMemoryRelevance(low, n) + ((n.title || '').toLowerCase().includes(low) ? 20 : 0) }))
-    .filter((x) => x.s > 0);
+    .map((n, i) => ({ item: n, code: `M${i + 1}`, title: n.title, date: n.dateKey, body: n.text, s: scoreMemoryRelevance(low, n) + ((n.title || '').toLowerCase().includes(low) ? 20 : 0) }))
+    .filter((x) => isMemoryVisibleToChar(x.item, targetCharId) && x.s > 0);
   const matchedArcs = mem.archives
-    .map((a, i) => ({ code: `A${i + 1}`, title: a.title, date: a.rangeLabel, body: a.summary, s: scoreMemoryRelevance(low, a) + ((a.title || '').toLowerCase().includes(low) ? 20 : 0) }))
-    .filter((x) => x.s > 0);
+    .map((a, i) => ({ item: a, code: `A${i + 1}`, title: a.title, date: a.rangeLabel, body: a.summary, s: scoreMemoryRelevance(low, a) + ((a.title || '').toLowerCase().includes(low) ? 20 : 0) }))
+    .filter((x) => isMemoryVisibleToChar(x.item, targetCharId) && x.s > 0);
   const top = [...matchedNotes, ...matchedArcs].sort((a, b) => b.s - a.s).slice(0, 3);
-  if (!top.length) return `[记忆查阅：未在小本本中找到与「${q}」直接匹配的条目]`;
+  if (!top.length) return `[记忆查阅：未在你的记忆中找到与「${q}」直接匹配的条目]`;
   return top.map((t) => `[${t.code} · ${t.title} (${t.date || ''})] ${t.body}`).join('\n');
 }
 
-function buildMemoryPromptBlocks() {
+function buildMemoryPromptBlocks(targetCharId = '') {
   const mem = ensureMemoryState();
-  if (!mem.notes.length && !mem.archives.length) return [];
+  const visibleNotes = mem.notes
+    .map((item, origIdx) => ({ item, origIdx }))
+    .filter((x) => isMemoryVisibleToChar(x.item, targetCharId));
+  const visibleArchives = mem.archives
+    .map((item, origIdx) => ({ item, origIdx }))
+    .filter((x) => isMemoryVisibleToChar(x.item, targetCharId));
+  if (!visibleNotes.length && !visibleArchives.length) return [];
 
   const blocks = [];
   const recentQuery = state.messages
+    .filter((m) => isMessageVisibleToChar(m, targetCharId))
     .slice(-4)
     .map((m) => m.content || '')
     .join(' ');
 
-  // 1) 轻量命名目录（只列编号+名字+日期，积攒几十上百条也极省上下文）
+  // 1) 轻量命名目录（按角色过滤后保留原始全局编号，防止与 recall 错位）
   const indexLines = [];
-  mem.notes.slice(0, 40).forEach((n, i) => {
-    indexLines.push(`- [M${i + 1}] ${n.title || deriveMemoryTitle(n.text)} (${(n.dateKey || '').slice(5)})`);
+  visibleNotes.slice(0, 40).forEach(({ item: n, origIdx }) => {
+    indexLines.push(`- [M${origIdx + 1}] ${n.title || deriveMemoryTitle(n.text)} (${(n.dateKey || '').slice(5)})`);
   });
-  mem.archives.slice(0, 24).forEach((a, i) => {
-    indexLines.push(`- [A${i + 1}] ${a.title || `卷宗#${i + 1}`} (${a.rangeLabel || ''})`);
+  visibleArchives.slice(0, 24).forEach(({ item: a, origIdx }) => {
+    indexLines.push(`- [A${origIdx + 1}] ${a.title || `卷宗#${origIdx + 1}`} (${a.rangeLabel || ''})`);
   });
   if (indexLines.length) {
     blocks.push(
@@ -5779,32 +5980,32 @@ function buildMemoryPromptBlocks() {
   }
 
   // 2) 自动按相关性召回展开（最近 2 条 + 相关性 Top 3 笔记 + Top 2 卷宗），保证 Token 恒定封顶
-  const pickedNoteIndices = new Set();
-  mem.notes.slice(0, 2).forEach((_, i) => pickedNoteIndices.add(i));
-  mem.notes
-    .map((n, i) => ({ i, s: scoreMemoryRelevance(recentQuery, n) }))
+  const pickedNotePos = new Set();
+  visibleNotes.slice(0, 2).forEach((_, pos) => pickedNotePos.add(pos));
+  visibleNotes
+    .map(({ item: n }, pos) => ({ pos, s: scoreMemoryRelevance(recentQuery, n) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .slice(0, 3)
-    .forEach((x) => pickedNoteIndices.add(x.i));
+    .forEach((x) => pickedNotePos.add(x.pos));
 
-  const pickedArcIndices = new Set();
-  if (mem.archives.length) pickedArcIndices.add(0); // 最新一卷保持连贯
-  mem.archives
-    .map((a, i) => ({ i, s: scoreMemoryRelevance(recentQuery, a) }))
+  const pickedArcPos = new Set();
+  if (visibleArchives.length) pickedArcPos.add(0); // 最新一卷保持连贯
+  visibleArchives
+    .map(({ item: a }, pos) => ({ pos, s: scoreMemoryRelevance(recentQuery, a) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .slice(0, 2)
-    .forEach((x) => pickedArcIndices.add(x.i));
+    .forEach((x) => pickedArcPos.add(x.pos));
 
   const detailLines = [];
-  [...pickedNoteIndices].sort((a, b) => a - b).slice(0, 5).forEach((i) => {
-    const n = mem.notes[i];
-    if (n) detailLines.push(`- [M${i + 1} · ${n.title}] (${n.dateKey || ''}) ${n.text}`);
+  [...pickedNotePos].sort((a, b) => a - b).slice(0, 5).forEach((pos) => {
+    const entry = visibleNotes[pos];
+    if (entry) detailLines.push(`- [M${entry.origIdx + 1} · ${entry.item.title}] (${entry.item.dateKey || ''}) ${entry.item.text}`);
   });
-  [...pickedArcIndices].sort((a, b) => a - b).slice(0, 3).forEach((i) => {
-    const a = mem.archives[i];
-    if (a) detailLines.push(`- [A${i + 1} · ${a.title}] (${a.rangeLabel || ''}) ${a.summary}`);
+  [...pickedArcPos].sort((a, b) => a - b).slice(0, 3).forEach((pos) => {
+    const entry = visibleArchives[pos];
+    if (entry) detailLines.push(`- [A${entry.origIdx + 1} · ${entry.item.title}] (${entry.item.rangeLabel || ''}) ${entry.item.summary}`);
   });
   if (detailLines.length) {
     blocks.push(`【当前已自动展开的相关记忆详情】\n${detailLines.join('\n')}`);
@@ -6032,10 +6233,18 @@ async function compressMemoryHistory({ silent = false, force = false } = {}) {
       ? result.keywords.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 6)
       : extractMemoryKeywords(arcTitle, result.summary);
 
+    const chunkParticipantSet = new Set();
+    chunk.forEach((m) => {
+      normalizeParticipantsList(m?.presentCharIds).forEach((cid) => chunkParticipantSet.add(cid));
+      if (m?.role === 'assistant' && m.speakerCharId) chunkParticipantSet.add(String(m.speakerCharId));
+    });
+    const chunkParticipants = [...chunkParticipantSet];
+
     mem.archives.unshift({
       id: `arc_${Date.now()}`,
       title: arcTitle,
       keywords: arcKeywords,
+      participants: chunkParticipants,
       rangeLabel,
       count: chunk.length,
       summary: String(result.summary || '').trim(),
@@ -6044,8 +6253,8 @@ async function compressMemoryHistory({ silent = false, force = false } = {}) {
     if (mem.archives.length > 60) mem.archives.length = 60;
     if (Array.isArray(result.notes)) {
       result.notes.forEach((n) => {
-        if (typeof n === 'string') addAiMemoNote(n, 'auto', lastDate);
-        else if (n && typeof n === 'object' && n.text) addAiMemoNote({ title: n.title, text: n.text }, 'auto', lastDate);
+        if (typeof n === 'string') addAiMemoNote(n, 'auto', lastDate, '', chunkParticipants);
+        else if (n && typeof n === 'object' && n.text) addAiMemoNote({ title: n.title, text: n.text }, 'auto', lastDate, '', chunkParticipants);
       });
     }
     mem.compressedUntilIndex = endIdx;
@@ -6328,26 +6537,97 @@ function renderMemoryNotebook() {
   if (els.memoCompressStatus) {
     els.memoCompressStatus.textContent = `未压缩原话 ${uncompressed} 条 · 目录按名索引（低上下文模式）`;
   }
-  if (els.memoNotesCount) els.memoNotesCount.textContent = `${mem.notes.length} 条`;
-  if (els.memoArchivesCount) els.memoArchivesCount.textContent = `${mem.archives.length} 卷`;
+  if (memoCharFilter !== 'all' && memoCharFilter !== 'public' && !state.characters.some((c) => c.id === memoCharFilter)) {
+    memoCharFilter = 'all';
+  }
+  const filteredNotes = mem.notes
+    .map((item, origIdx) => ({ item, origIdx }))
+    .filter(({ item }) => matchesMemoFilter(item));
+  const filteredArchives = mem.archives
+    .map((item, origIdx) => ({ item, origIdx }))
+    .filter(({ item }) => matchesMemoFilter(item));
+
+  if (els.memoCharFilterBar) {
+    els.memoCharFilterBar.innerHTML = '';
+    const filterDefs = [
+      { id: 'all', label: '全部', count: mem.notes.length + mem.archives.length },
+      {
+        id: 'public',
+        label: '全体公共',
+        count: mem.notes.filter((x) => !normalizeParticipantsList(x.participants).length).length
+          + mem.archives.filter((x) => !normalizeParticipantsList(x.participants).length).length,
+      },
+      ...state.characters.map((ch) => ({
+        id: ch.id,
+        label: ch.name,
+        count: mem.notes.filter((x) => isMemoryVisibleToChar(x, ch.id)).length
+          + mem.archives.filter((x) => isMemoryVisibleToChar(x, ch.id)).length,
+      })),
+    ];
+    filterDefs.forEach((fd) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `memo-filter-pill${memoCharFilter === fd.id ? ' active' : ''}`;
+      btn.innerHTML = `<span>${escapeHtmlText(fd.label)}</span><span class="memo-filter-count">${fd.count}</span>`;
+      btn.addEventListener('click', () => {
+        memoCharFilter = fd.id;
+        renderMemoryNotebook();
+        playChime('hover');
+      });
+      els.memoCharFilterBar.appendChild(btn);
+    });
+  }
+
+  if (els.selectMemoScope) {
+    const prevVal = els.selectMemoScope.value || 'onstage';
+    const onstageNames = getCurrentOnstageCharIds()
+      .map((cid) => state.characters.find((c) => c.id === cid)?.name || cid)
+      .join('、');
+    const opts = [
+      `<option value="onstage">当前在场${onstageNames ? `（${escapeHtmlText(onstageNames)}）` : ''}</option>`,
+      '<option value="public">全体公共</option>',
+      ...state.characters.map((ch) => `<option value="char:${escapeHtmlText(ch.id)}">仅 ${escapeHtmlText(ch.name)}</option>`),
+    ];
+    els.selectMemoScope.innerHTML = opts.join('');
+    if ([...els.selectMemoScope.options].some((o) => o.value === prevVal)) {
+      els.selectMemoScope.value = prevVal;
+    }
+  }
+
+  if (els.memoNotesCount) {
+    els.memoNotesCount.textContent = memoCharFilter === 'all'
+      ? `${mem.notes.length} 条`
+      : `${filteredNotes.length}/${mem.notes.length} 条`;
+  }
+  if (els.memoArchivesCount) {
+    els.memoArchivesCount.textContent = memoCharFilter === 'all'
+      ? `${mem.archives.length} 卷`
+      : `${filteredArchives.length}/${mem.archives.length} 卷`;
+  }
   updateQuickCompressBadge();
 
   if (els.memoNotesList) {
     els.memoNotesList.innerHTML = '';
-    if (!mem.notes.length) {
-      els.memoNotesList.innerHTML = '<div class="empty-hint">AI 还没有往小本本里记东西。聊久一点它会给每条重要事件起名记下，你也可以在上方手动添一笔。</div>';
+    if (!filteredNotes.length) {
+      els.memoNotesList.innerHTML = memoCharFilter === 'all'
+        ? '<div class="empty-hint">AI 还没有往小本本里记东西。聊久一点它会给每条重要事件起名记下，你也可以在上方手动添一笔。</div>'
+        : '<div class="empty-hint">当前筛选范围下暂无记忆条目。</div>';
     } else {
-      mem.notes.forEach((n, idx) => {
+      filteredNotes.forEach(({ item: n, origIdx }) => {
         const card = document.createElement('div');
         card.className = 'memo-item';
+        const scopeHtml = formatMemoryParticipantsBadges(n.participants)
+          .map((b) => `<span class="memo-scope-pill${b.isPublic ? ' is-public' : ''}">${escapeHtmlText(b.label)}</span>`)
+          .join('');
         const tagsHtml = Array.isArray(n.keywords) && n.keywords.length
           ? `<div class="memo-item-tags">${n.keywords.slice(0, 4).map((k) => `<span class="memo-tag">#${escapeHtmlText(k)}</span>`).join('')}</div>`
           : '';
         card.innerHTML = `
           <div class="memo-item-body">
             <div class="memo-item-title-row">
-              <span class="memo-item-code">M${idx + 1}</span>
+              <span class="memo-item-code">M${origIdx + 1}</span>
               <span class="memo-item-title">${escapeHtmlText(n.title || deriveMemoryTitle(n.text))}</span>
+              ${scopeHtml}
               <span class="memo-item-date">${escapeHtmlText(n.dateKey || '')} · ${n.source === 'user' ? '手动' : 'AI 记下'}</span>
             </div>
             <div class="memo-item-text">${escapeHtmlText(n.text)}</div>
@@ -6368,20 +6648,26 @@ function renderMemoryNotebook() {
 
   if (els.memoArchivesList) {
     els.memoArchivesList.innerHTML = '';
-    if (!mem.archives.length) {
-      els.memoArchivesList.innerHTML = '<div class="empty-hint">暂无历史压缩卷宗。达到阈值后或点击舞台快捷栏「压缩」按钮会自动起名归档。</div>';
+    if (!filteredArchives.length) {
+      els.memoArchivesList.innerHTML = memoCharFilter === 'all'
+        ? '<div class="empty-hint">暂无历史压缩卷宗。达到阈值后或点击舞台快捷栏「压缩」按钮会自动起名归档。</div>'
+        : '<div class="empty-hint">当前筛选范围下暂无历史压缩卷宗。</div>';
     } else {
-      mem.archives.forEach((a, idx) => {
+      filteredArchives.forEach(({ item: a, origIdx }) => {
         const card = document.createElement('div');
         card.className = 'memo-item';
+        const scopeHtml = formatMemoryParticipantsBadges(a.participants)
+          .map((b) => `<span class="memo-scope-pill${b.isPublic ? ' is-public' : ''}">${escapeHtmlText(b.label)}</span>`)
+          .join('');
         const tagsHtml = Array.isArray(a.keywords) && a.keywords.length
           ? `<div class="memo-item-tags">${a.keywords.slice(0, 5).map((k) => `<span class="memo-tag">#${escapeHtmlText(k)}</span>`).join('')}</div>`
           : '';
         card.innerHTML = `
           <div class="memo-item-body">
             <div class="memo-item-title-row">
-              <span class="memo-item-code">A${idx + 1}</span>
-              <span class="memo-item-title">${escapeHtmlText(a.title || `过往卷宗 #${idx + 1}`)}</span>
+              <span class="memo-item-code">A${origIdx + 1}</span>
+              <span class="memo-item-title">${escapeHtmlText(a.title || `过往卷宗 #${origIdx + 1}`)}</span>
+              ${scopeHtml}
               <span class="memo-item-date">${escapeHtmlText(a.rangeLabel || '')} · 浓缩 ${a.count || 0} 条</span>
             </div>
             <div class="memo-item-text">${escapeHtmlText(a.summary)}</div>
@@ -8471,7 +8757,7 @@ function composeSystemPrompt(targetChar = getActiveCharacter(), { isMultiActor =
       const modeName = stageCgState.mode === 'fullscreen' ? '全屏 Galgame 事件 CG 幕布（立绘暂隐、对话框保持在前可继续聊天）' : '右上角精致小画框（与立绘同屏）';
       const cgDesc = (stageCgState.desc || stageCgState.prompt || '').slice(0, 110);
       stageInfo += `\n当前屏幕正在展示事件 CG：「${stageCgState.title || '事件 CG'}」｜ 形态：${modeName}｜ 已持续 ${stageCgState.turnsShown} 轮对话${cgDesc ? `｜ 画面内容：${cgDesc}` : ''}`
-        + '\n  → 提示：CG 展示期间你可以照常推进对话；当这段特写瞬间聊完、情绪平复回归日常或切换话题时，请主动在回复末尾输出 [close_cg] 将事件 CG 柔和收起、切回常规立绘舞台（切勿一直挂着旧 CG 不关）。';
+        + '\n  → 提示：只要当前特写情节尚未结束，你可以持续保持该事件 CG 画面并照常推进多轮对话；当这段特写瞬间聊完、情绪平复回归日常或切换话题时，再随时在回复末尾输出 [close_cg] 柔和收起切回常规立绘舞台（切勿剧情已切场仍一直挂着旧 CG）。';
     }
     if (eventLines.length) {
       stageInfo += `\n刚刚发生的舞台变动（请自然感知并回应）：\n${eventLines.join('\n')}`;
@@ -8521,7 +8807,8 @@ function composeSystemPrompt(targetChar = getActiveCharacter(), { isMultiActor =
     state.enableStageMotions !== false
       ? `- 【舞台鲜活动作库（全局生效，按剧情自然调用，可每拍搭配不同动作）】：可在任意短拍开头或句中附带 [motion:动作id] 驱动立绘做出真实肢体演出：\n` +
         `  • 持续姿态距离（保持或柔和回正）：approach（正常放大靠近镜头）、lean_in（歪头凑近）、step_back（害羞后退拉远）、peek（侧边探头偷看）、slump（泄气垂肩）、reset（恢复站姿）；\n` +
-        `  • 瞬时演出动作：happy_lean（自然偏头靠近再回正）、shrink（害羞/受惊缩一缩身子）、faint（头晕摇晃后晕倒滑落）、hop2（开心活泼连跳两下）、dash（活泼小跑两步）、walk_away（伴随脚步声往远处走远缩小）、stroll_lr（从左到右一步一步慢走）、stroll_rl（从右到左一步一步慢走）、fall（绊倒摔落再爬起）、scurry（慌张左右乱跑折返）、jump（轻盈蹦跳）、shiver（受惊发抖）、nod（温柔点头）、bow（礼貌鞠躬）、twirl（轻快转圈摇摆）、rush_in（猛冲贴脸扑近）。`
+        `  • 瞬时演出动作：happy_lean（自然偏头靠近再回正）、shrink（害羞/受惊缩一缩身子）、faint（头晕摇晃后晕倒滑落）、hop2（开心活泼连跳两下）、dash（活泼小跑两步）、walk_away（伴随脚步声往远处走远缩小）、stroll_lr（从左到右一步一步慢走）、stroll_rl（从右到左一步一步慢走）、fall（绊倒摔落再爬起）、scurry（慌张左右乱跑折返）、jump（轻盈蹦跳）、shiver（受惊发抖）、nod（温柔点头）、bow（礼貌鞠躬）、twirl（轻快转圈摇摆）、rush_in（猛冲贴脸扑近）、look_around（往四周看左右张望）。\n` +
+        `- 可按剧情需要自主控制立绘朝向或转身：[facing: left|right|away|toward:角色名|center]（平时保持默认面向中央即可，转身背对或看向某角色时使用）。`
       : '',
     autoTurnMemoRule,
     '- 若今天是值得纪念的特殊一天，可在日历打上重要标记：[calendar: 简短纪念标题 | 理由]。',
@@ -8529,8 +8816,8 @@ function composeSystemPrompt(targetChar = getActiveCharacter(), { isMultiActor =
   ];
   blocks.push(`【视觉小说舞台演出协议】\n${rpLines.join('\n')}`);
 
-  // 1.6) 两级长期记忆注入（全量轻量命名目录 + 相关性 Top-K 按需正文展开，防止上下文膨胀）
-  const memoryBlocks = buildMemoryPromptBlocks();
+  // 1.6) 两级长期记忆注入（按在场角色隔离可见性 + 轻量命名目录 + 相关性 Top-K 按需正文展开）
+  const memoryBlocks = buildMemoryPromptBlocks(activeChar?.id || state.activeCharId);
   memoryBlocks.forEach((blk) => blocks.push(blk));
 
   // 1.7) 外部共享日记通道注入（让软件内角色自然知晓外部 AI 伙伴写下的近况）
@@ -9476,12 +9763,12 @@ function askShellConfirmation(command) {
   });
 }
 
-async function handleAgentAndWebDirectives(parsed) {
+async function handleAgentAndWebDirectives(parsed, actorChar = null) {
   if (!parsed) return;
   let toolReport = '';
 
   if (parsed.recallQuery) {
-    const found = lookupMemoryByRecall(parsed.recallQuery);
+    const found = lookupMemoryByRecall(parsed.recallQuery, actorChar?.id || state.activeCharId);
     if (found) {
       toolReport = `${found}`;
     }
@@ -9558,6 +9845,7 @@ async function handleAgentAndWebDirectives(parsed) {
       role: 'user',
       ts: Date.now(),
       dateKey: getTodayDateKey(),
+      presentCharIds: getCurrentOnstageCharIds(),
       content: `${toolReport}\n（请根据以上结果自然回复玩家，不要再重复调用同一工具）`,
     };
     if (parsed._agentScreenDataUrl) {
@@ -9593,6 +9881,7 @@ async function handleAgentAndWebDirectives(parsed) {
         speakerName: state.charName,
         ts: Date.now(),
         dateKey: getTodayDateKey(),
+        presentCharIds: getCurrentOnstageCharIds(),
         content: text,
         ttsText: fp.ttsText || '',
         bondScoreAfter: state.bondScore,
@@ -11025,6 +11314,13 @@ function renderCharEditorSprites() {
   syncM3Selects();
 }
 
+function syncCharEditorFacingControls() {
+  const facing = normalizeCharFacing(charEditorDraft?.defaultFacing, charEditorDraft?.id);
+  els.btnCeFacingFront?.classList.toggle('active', facing === 'front');
+  els.btnCeFacingLeft?.classList.toggle('active', facing === 'left');
+  els.btnCeFacingRight?.classList.toggle('active', facing === 'right');
+}
+
 function openCharEditor(charId = null, returnTarget = null) {
   charEditorReturnTarget = returnTarget;
   if (els.btnCeBack) {
@@ -11056,6 +11352,7 @@ function openCharEditor(charId = null, returnTarget = null) {
       thinkingText: existing.thinkingText || '',
       ttsVoice: existing.ttsVoice || '',
       ttsLang: existing.ttsLang || 'inherit',
+      defaultFacing: normalizeCharFacing(existing.defaultFacing, existing.id),
       emotions: baseEmos.map((e) => ({ id: e.id, label: e.label || e.id, desc: e.desc || '', fx: e.fx || (e.id === 'neutral' ? 'none' : 'auto') })),
       currentOutfitId: existing.currentOutfitId || outfitsClone[0]?.id || 'default',
       outfits: outfitsClone,
@@ -11091,6 +11388,7 @@ function openCharEditor(charId = null, returnTarget = null) {
       thinkingText: '',
       ttsVoice: '',
       ttsLang: 'inherit',
+      defaultFacing: 'front',
       emotions: getGlobalEmotionList().map((e) => ({ id: e.id, label: e.label || e.id, desc: e.desc || '', fx: e.fx || (e.id === 'neutral' ? 'none' : 'auto') })),
       currentOutfitId: 'default',
       outfits: [{ id: 'default', name: '默认常服', desc: '角色的日常默认装扮', sprites: {} }],
@@ -11123,6 +11421,7 @@ function openCharEditor(charId = null, returnTarget = null) {
   renderCharEditorOutfits();
   renderCharEditorSprites();
   renderCharEditorTouchSection();
+  syncCharEditorFacingControls();
   updateCharEditorPreview();
   syncM3Selects();
   openDrawer(els.drawerCharEditor);
@@ -11505,6 +11804,7 @@ function collectCharEditorDraft() {
     thinkingText: els.ceThinkingText ? els.ceThinkingText.value.trim() : '',
     ttsVoice: els.ceTtsVoice.value.trim(),
     ttsLang: els.ceTtsLang.value || 'inherit',
+    defaultFacing: normalizeCharFacing(charEditorDraft.defaultFacing, charEditorDraft.id),
     emotions: finalEmotions,
     currentOutfitId: curOutfitId,
     outfits: safeOutfits,
@@ -13424,6 +13724,13 @@ function buildDemoReply(userText) {
     return `[happy][motion:${motionId}] （放慢步调，${dirLabel}一步一步悠闲地在舞台上踱着步）「哒、哒、哒……像这样慢慢走过舞台的感觉真不错，想跳过动作的话随时再点一下屏幕就行哦～」 [mood: 悠闲散步的节奏真舒服 | +3] ${formatDemoChoicesTag(demoFreeTipCursor)}`;
   }
 
+  if (/四周看|环顾|左顾右盼|东张西望/.test(t)) {
+    return `[curious][motion:look_around] （转过身朝左边望了一眼，又探头往右边仔细打量了一圈）「嗯？刚才好像听见什么动静，结果什么人也没有嘛！」 [mood: 警觉地左右张望了一番 | +2] ${formatDemoChoicesTag(demoFreeTipCursor)}`;
+  }
+  if (/转身|背过身|别理我/.test(t)) {
+    return `[shy][facing:away] （哼了一声轻轻转过身去，只留给你一个微微晃动的背影）「才、才不是生你的气呢，只是想背过身冷静两秒钟！」 [mood: 害羞地背过身去啦 | +3] ${formatDemoChoicesTag(demoFreeTipCursor)}`;
+  }
+
   // ---- 4. 自由打字聊天 → 顺序轮播输出不同实用小 Tips（保证每次都有干货且不重复） ----
   const tipItem = DEMO_FREE_TYPING_TIPS[demoFreeTipCursor % DEMO_FREE_TYPING_TIPS.length];
   demoFreeTipCursor = (demoFreeTipCursor + 1) % DEMO_FREE_TYPING_TIPS.length;
@@ -13437,8 +13744,17 @@ async function requestOpenAIStream(onDelta, onReasoning = null, { targetChar = g
   const compressedIdx = Math.max(0, Number(mem.compressedUntilIndex) || 0);
   const windowCap = Math.max(16, Math.min(36, (Number(mem.keepRecent) || 10) + 14));
   const activeSlice = state.messages.slice(compressedIdx);
-  const recentMessages = activeSlice.length > windowCap ? activeSlice.slice(-windowCap) : activeSlice;
   const selfId = targetChar?.id || state.activeCharId;
+  const visibleSlice = (() => {
+    const latestUserPos = (() => {
+      for (let i = activeSlice.length - 1; i >= 0; i--) {
+        if (activeSlice[i]?.role === 'user') return i;
+      }
+      return -1;
+    })();
+    return activeSlice.filter((m, idx) => idx === latestUserPos || isMessageVisibleToChar(m, selfId));
+  })();
+  const recentMessages = visibleSlice.length > windowCap ? visibleSlice.slice(-windowCap) : visibleSlice;
 
   // 严格按「一人一角色」视角构建对话历史：自己说过的话为 assistant，其他角色的话与舞台变动转为明确标注的旁白/他角发言
   const lastUserIdx = (() => {
@@ -13606,6 +13922,7 @@ async function handleSend(userText, opts = {}) {
     ts: nowTs,
     dateKey: todayKey,
     preSnapshot: preSendSnapshot,
+    presentCharIds: getCurrentOnstageCharIds(),
     ...(persistedAtts.length ? { attachments: persistedAtts } : {}),
   };
   if (stagedAttachments.length) {
@@ -13705,6 +14022,7 @@ async function handleSend(userText, opts = {}) {
         emotion: seg.emotion || 'neutral',
         speakerCharId: ch?.id || state.activeCharId,
         speakerName: ch?.name || seg.speakerRef || state.charName,
+        presentCharIds: getCurrentOnstageCharIds(),
         ts: Date.now(),
         dateKey: todayKey,
         content: seg.text,
@@ -13757,6 +14075,7 @@ async function handleSend(userText, opts = {}) {
     const isMultiActor = dir.onstage.length > 1 || speakers.length > 1;
     const allTurnBeats = [];
     let lastParsedForTools = null;
+    let lastToolActorChar = null;
     let firstBeatAlreadyStreamed = false;
     let firstBeatFinalText = '';
 
@@ -13810,6 +14129,9 @@ async function handleSend(userText, opts = {}) {
         if (beat0?.outfit && !emotionApplied) {
           setCharOutfit(actorChar, beat0.outfit, { announce: true, logEvent: true, playSfx: true, byAi: true });
         }
+        if (beat0?.facing && !emotionApplied) {
+          applyActorFacingDirective(actorChar.id, beat0.facing, { playSfx: false });
+        }
         if (beat0?.emotion && !emotionApplied) {
           emotionApplied = true;
           setEmotion(beat0.emotion, true, actorChar.id, { fxId: beat0.fx || '' });
@@ -13857,6 +14179,7 @@ async function handleSend(userText, opts = {}) {
         hideAiDrawingToast();
       }
       lastParsedForTools = parsed;
+      lastToolActorChar = actorChar;
       await handleAiVisualDirectives(parsed);
 
       const actorBeats = (parsed.beats && parsed.beats.length
@@ -13884,6 +14207,7 @@ async function handleSend(userText, opts = {}) {
           emotion: b.emotion || 'neutral',
           speakerCharId: actorChar.id,
           speakerName: actorChar.name,
+          presentCharIds: getCurrentOnstageCharIds(),
           ts: Date.now(),
           dateKey: todayKey,
           content: b.text,
@@ -13929,7 +14253,7 @@ async function handleSend(userText, opts = {}) {
     }
 
     if (lastParsedForTools) {
-      await handleAgentAndWebDirectives(lastParsedForTools);
+      await handleAgentAndWebDirectives(lastParsedForTools, lastToolActorChar);
     }
     if (typeof runPluginAfterReplyHooks === 'function') {
       const latestAi = [...state.messages].reverse().find((m) => m.role === 'assistant');
@@ -14575,6 +14899,30 @@ function bindEvents() {
     renderCharEditorSprites();
     updateCharEditorPreview();
     playChime('select');
+  });
+
+  [
+    [els.btnCeFacingFront, 'front'],
+    [els.btnCeFacingLeft, 'left'],
+    [els.btnCeFacingRight, 'right'],
+  ].forEach(([btn, val]) => {
+    btn?.addEventListener('click', () => {
+      if (!charEditorDraft) return;
+      charEditorDraft.defaultFacing = val;
+      syncCharEditorFacingControls();
+      els.cePreviewSprite?.classList.remove('ce-preview-turn-once');
+      playChime('select');
+    });
+  });
+
+  els.btnCeFacingPreviewTurn?.addEventListener('click', () => {
+    const spEl = els.cePreviewSprite;
+    if (!spEl) return;
+    spEl.classList.remove('ce-preview-turn-once');
+    void spEl.offsetWidth;
+    spEl.classList.add('ce-preview-turn-once');
+    setTimeout(() => spEl.classList.remove('ce-preview-turn-once'), 600);
+    playChime('swoosh', 0.65);
   });
 
   els.btnCeL2dImportFolder?.addEventListener('click', async () => {
@@ -15852,7 +16200,16 @@ function bindEvents() {
     const txt = els.inputMemoAdd?.value.trim();
     const title = els.inputMemoTitle?.value.trim() || '';
     if (!txt) return;
-    addAiMemoNote({ title, text: txt }, 'user');
+    const scopeVal = els.selectMemoScope?.value || 'onstage';
+    let participants = [];
+    if (scopeVal === 'public') {
+      participants = [];
+    } else if (scopeVal.startsWith('char:')) {
+      participants = [scopeVal.slice(5)].filter(Boolean);
+    } else {
+      participants = getCurrentOnstageCharIds();
+    }
+    addAiMemoNote({ title, text: txt, participants }, 'user');
     els.inputMemoAdd.value = '';
     if (els.inputMemoTitle) els.inputMemoTitle.value = '';
     saveState();
@@ -19655,6 +20012,7 @@ function renderExternalReplyOnStage(rawReply, targetChar = null, dateKey = getTo
       emotion: seg.emotion || 'neutral',
       speakerCharId: ch?.id || state.activeCharId,
       speakerName: ch?.name || seg.speakerRef || state.charName,
+      presentCharIds: getCurrentOnstageCharIds(),
       ts: Date.now(),
       dateKey,
       content: seg.text,
@@ -23476,7 +23834,7 @@ function handleGlobalSpritePoke(e, scene = 'stage') {
 
 function installGlobalPluginApi() {
   window.NekoStagePluginAPI = Object.freeze({
-    getVersion: () => '1.1.0',
+    getVersion: () => '1.1.1',
     registerPlugin(spec) {
       if (!spec || typeof spec !== 'object' || !spec.id) return false;
       const id = String(spec.id).trim();
@@ -23810,11 +24168,25 @@ function initQqbotAndPluginSystems() {
 let qqbotManagedPollTimer = null;
 let qqbotAutoStartAfterInstall = false;
 let qqbotLastOnlineUid = '';
+let qqbotSelectedEngine = 'luckylillia'; // 'luckylillia' | 'lagrange'
+let qqbotLastWebuiUrl = 'http://127.0.0.1:3080';
+
+function getSelectedQqbotEngine() {
+  return qqbotSelectedEngine === 'lagrange' ? 'lagrange' : 'luckylillia';
+}
+
+function setSelectedQqbotEngine(eng, { refresh = true } = {}) {
+  qqbotSelectedEngine = eng === 'lagrange' ? 'lagrange' : 'luckylillia';
+  $('btn-qqbot-engine-native')?.classList.toggle('active', qqbotSelectedEngine === 'luckylillia');
+  $('btn-qqbot-engine-lagrange')?.classList.toggle('active', qqbotSelectedEngine === 'lagrange');
+  if (refresh) refreshQqbotManagedStatus();
+}
 
 function renderQqbotManagedUI(st) {
   if (!st || typeof st !== 'object') return;
   const phasePill = $('qqbot-managed-phase-pill');
   const startBtn = $('btn-qqbot-qr-start');
+  const webuiBtn = $('btn-qqbot-qr-webui');
   const stopBtn = $('btn-qqbot-qr-stop');
   const logoutBtn = $('btn-qqbot-qr-logout');
   const progWrap = $('qqbot-install-progress-wrap');
@@ -23829,38 +24201,66 @@ function renderQqbotManagedUI(st) {
   const onlineBadge = $('qqbot-online-badge');
   const logsEl = $('qqbot-managed-logs');
   const signInput = $('input-qqbot-sign-url');
+  const nativePathInput = $('input-qqbot-native-qq-path');
+  const nativeStatusEl = $('qqbot-native-status');
+
+  const eng = getSelectedQqbotEngine();
+  const isNativeEng = eng === 'luckylillia';
+  const engineInstalled = isNativeEng ? Boolean(st.luckylilliaInstalled) : Boolean(st.lagrangeInstalled);
+  const runningThisEngine = Boolean(st.running && st.engine === eng);
+  if (st.webuiUrl) qqbotLastWebuiUrl = st.webuiUrl;
 
   if (signInput && st.signServerUrl && document.activeElement !== signInput) {
     signInput.value = st.signServerUrl;
   }
+  if (nativePathInput && st.nativeQqDetected && !nativePathInput.value && document.activeElement !== nativePathInput) {
+    nativePathInput.placeholder = `已自动检测到：${st.nativeQqDetected}`;
+  }
+  if (nativeStatusEl) {
+    if (isNativeEng) {
+      nativeStatusEl.innerHTML = st.nativeQqDetected
+        ? `已检测到本机原生 QQ：<code>${escapeHtmlText(st.nativeQqDetected)}</code>`
+        : '未检测到桌面 QQ.exe（启动时将自动走 LuckyLillia 直连模式，也可展开高级项手动指定路径）';
+    } else {
+      nativeStatusEl.textContent = '轻量免装模式：无需本机桌面 QQ，直接在下方生成二维码扫码';
+    }
+  }
+
+  const effectivePhase = st.installing
+    ? 'installing'
+    : (runningThisEngine ? st.phase : (engineInstalled ? 'stopped' : 'not_installed'));
 
   const phaseMap = {
-    not_installed: '未下载内置端',
+    not_installed: isNativeEng ? '未下载 LuckyLillia (4 MB)' : '未下载 Lagrange',
     installing: `下载中 ${st.installProgress || 0}%`,
-    stopped: st.hasKeystore ? '已就绪（有登录缓存）' : '已就绪 · 待扫码',
+    stopped: st.hasKeystore ? '已就绪（有登录缓存）' : '已就绪 · 待启动',
     starting: '启动中…',
+    waiting_webui: '运行中 · 待登录原生 QQ',
     waiting_qr: '等待手机 QQ 扫码',
     online: `在线 · ${st.loginNickname || st.loginUserId}`,
     exited: '已退出',
   };
   if (phasePill) {
-    phasePill.textContent = phaseMap[st.phase] || '未启动';
+    phasePill.textContent = phaseMap[effectivePhase] || '未启动';
   }
 
   if (startBtn) {
     startBtn.disabled = Boolean(st.installing);
     if (st.installing) {
       startBtn.textContent = `下载中 (${st.installProgress || 0}%)…`;
-    } else if (!st.installed) {
-      startBtn.textContent = '一键下载并扫码登录';
-    } else if (st.phase === 'online') {
+    } else if (!engineInstalled) {
+      startBtn.textContent = isNativeEng ? '一键下载并启动原生 QQ' : '一键下载并扫码登录';
+    } else if (effectivePhase === 'online') {
       startBtn.textContent = '重连登录器';
-    } else if (st.phase === 'waiting_qr') {
+    } else if (effectivePhase === 'waiting_qr') {
       startBtn.textContent = '刷新二维码';
+    } else if (effectivePhase === 'waiting_webui') {
+      startBtn.textContent = '重启原生 QQ 端';
     } else {
-      startBtn.textContent = st.hasKeystore ? '一键启动登录' : '一键启动并扫码';
+      startBtn.textContent = isNativeEng ? '一键启动原生 QQ' : (st.hasKeystore ? '一键启动登录' : '一键启动并扫码');
     }
   }
+  webuiBtn?.classList.toggle('hidden', !(runningThisEngine && isNativeEng));
   stopBtn?.classList.toggle('hidden', !st.running);
   logoutBtn?.classList.toggle('hidden', !(st.hasKeystore || st.loginUserId));
 
@@ -23872,7 +24272,7 @@ function renderQqbotManagedUI(st) {
     if (progText) {
       progText.textContent = st.installError
         ? `自动下载失败：${st.installError}`
-        : (st.installMessage || '正在下载内置 Lagrange.OneBot…');
+        : (st.installMessage || '正在下载内置原生 QQ 接入端…');
     }
   }
 
@@ -23882,11 +24282,11 @@ function renderQqbotManagedUI(st) {
     stage.classList.toggle('hidden', !showStage);
     if (st.phase === 'online') {
       qrImgBox?.classList.add('hidden');
-      if (headline) headline.textContent = 'QQ 机器人已扫码上线！';
+      if (headline) headline.textContent = '原生 QQ 账号已上线直连！';
       if (desc) desc.textContent = '已自动接通 OneBot 本地接口与事件上报。现在直接给这个 QQ 发私聊或在群里 @它，角色就会实时陪聊！';
       if (onlineBadge) {
         onlineBadge.classList.remove('hidden');
-        onlineBadge.textContent = `● 已登录：${st.loginNickname || 'QQ机器人'} (${st.loginUserId})`;
+        onlineBadge.textContent = `● 已登录：${st.loginNickname || 'QQ账号'} (${st.loginUserId})`;
       }
       if (st.loginUserId && qqbotLastOnlineUid !== st.loginUserId) {
         qqbotLastOnlineUid = st.loginUserId;
@@ -23895,8 +24295,13 @@ function renderQqbotManagedUI(st) {
         saveState();
         syncQqbotSettingsUI();
         refreshQqbotStatus();
-        showLogoToast(`✓ QQ 机器人扫码登录成功：${st.loginNickname || 'Bot'} (${st.loginUserId})`);
+        showLogoToast(`✓ QQ 登录成功：${st.loginNickname || 'Bot'} (${st.loginUserId})`);
       }
+    } else if (st.running && st.engine === 'luckylillia') {
+      qrImgBox?.classList.add('hidden');
+      onlineBadge?.classList.add('hidden');
+      if (headline) headline.textContent = '原生 QQ 内核端（LuckyLillia）已就绪';
+      if (desc) desc.textContent = `请点击上方「打开登录面板」(${st.webuiUrl || 'http://127.0.0.1:3080'}) 完成原生 QQ 扫码登录；OneBot 接口 (:3000) 与事件上报已预配好，登录后这里会自动变绿上线。`;
     } else if (st.running) {
       qrImgBox?.classList.remove('hidden');
       onlineBadge?.classList.add('hidden');
@@ -23915,13 +24320,13 @@ function renderQqbotManagedUI(st) {
         qrPlaceholder?.classList.remove('hidden');
         if (qrPlaceholder) qrPlaceholder.textContent = st.hasKeystore ? '正在使用本地凭证自动登录…' : '正在连接签名服务并生成二维码…';
         if (headline) headline.textContent = st.hasKeystore ? '正在自动恢复上次 QQ 登录态…' : '正在启动内置 QQ 协议端…';
-        if (desc) desc.textContent = '首次启动约需 3–8 秒生成二维码；如长时间未出码，可点下方日志查看状态或切换签名服务器地址。';
+        if (desc) desc.textContent = '首次启动约需 3–8 秒生成二维码；如长时间未出码，建议切换上方「原生 QQ 内核 (推荐)」模式免依赖签名服。';
       }
     } else if (st.phase === 'exited' || st.lastError) {
       qrImgBox?.classList.add('hidden');
       onlineBadge?.classList.add('hidden');
       if (headline) headline.textContent = '内置协议端已退出';
-      if (desc) desc.textContent = st.lastError || '进程已退出，请查看下方日志，或检查签名服务器地址后重试。';
+      if (desc) desc.textContent = st.lastError || '进程已退出，请查看下方日志后重试。';
     }
   }
 
@@ -23937,15 +24342,48 @@ function renderQqbotManagedUI(st) {
   }
 }
 
+async function discoverLocalQqbotEndpoints() {
+  const btn = $('btn-qqbot-discover');
+  const hint = $('qqbot-test-hint');
+  if (btn) btn.disabled = true;
+  if (hint) hint.textContent = '正在扫描本机常用 OneBot 端口（3000 / 3001 / 5700 / 8080 / 6700）…';
+  try {
+    const res = await fetch('/api/qqbot/discover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await res.json();
+    const list = Array.isArray(data?.endpoints) ? data.endpoints : [];
+    if (list.length) {
+      const hit = list[0];
+      const cfg = ensureQqbotState();
+      cfg.onebotUrl = hit.url;
+      cfg.enabled = true;
+      saveState();
+      syncQqbotSettingsUI();
+      await applyQqbotSettings({ silent: true });
+      const msg = `已免托管直连本机 QQ：${hit.nickname || 'QQ'} (${hit.userId}) @ ${hit.url}`;
+      if (hint) hint.textContent = `✓ ${msg}`;
+      showLogoToast(`✓ ${msg}`);
+    } else {
+      const qqNote = data?.nativeQqPath ? `已检测到原生 QQ (${data.nativeQqPath})，可点「一键启动原生 QQ」自动接通。` : '未发现运行中的本机 OneBot 端口，可点上方一键启动或先打开你的 LuckyLillia / NapCatQQ。';
+      if (hint) hint.textContent = qqNote;
+      showLogoToast(qqNote);
+    }
+  } catch (err) {
+    if (hint) hint.textContent = `探测失败：${err.message}`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function refreshQqbotManagedStatus() {
   try {
     const res = await fetch('/api/qqbot/managed/status');
     const st = await res.json();
     renderQqbotManagedUI(st);
-    // 若用户点击的是「一键下载并扫码」，下载完成后自动衔接拉起出二维码
     if (qqbotAutoStartAfterInstall && !st.installing) {
       qqbotAutoStartAfterInstall = false;
-      if (st.installed && !st.installError) {
+      const eng = getSelectedQqbotEngine();
+      const ready = eng === 'lagrange' ? st.lagrangeInstalled : st.luckylilliaInstalled;
+      if (ready && !st.installError) {
         await startQqbotManagedQrFlow({ forceRelogin: false, skipInstallCheck: true });
       }
     }
@@ -23959,17 +24397,20 @@ async function startQqbotManagedQrFlow({ forceRelogin = false, skipInstallCheck 
   const cfg = readQqbotFormIntoState();
   cfg.enabled = true;
   saveState();
+  const eng = getSelectedQqbotEngine();
   const signUrl = String($('input-qqbot-sign-url')?.value || '').trim();
-  const cur = skipInstallCheck ? { installed: true } : await refreshQqbotManagedStatus();
+  const nativeQqPath = String($('input-qqbot-native-qq-path')?.value || '').trim();
+  const cur = skipInstallCheck ? { luckylilliaInstalled: true, lagrangeInstalled: true } : await refreshQqbotManagedStatus();
+  const ready = eng === 'lagrange' ? Boolean(cur?.lagrangeInstalled) : Boolean(cur?.luckylilliaInstalled);
 
-  if (!cur?.installed) {
+  if (!ready) {
     qqbotAutoStartAfterInstall = true;
-    showLogoToast('首次使用，正在自动下载内置 QQ 扫码协议端…');
+    showLogoToast(eng === 'lagrange' ? '首次使用，正在自动下载 Lagrange.OneBot…' : '首次使用，正在自动下载 LuckyLillia 原生 QQ 接入端 (约 4 MB)…');
     try {
       const res = await fetch('/api/qqbot/managed/install', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ engine: eng }),
       });
       const st = await res.json();
       renderQqbotManagedUI(st);
@@ -23990,8 +24431,10 @@ async function startQqbotManagedQrFlow({ forceRelogin = false, skipInstallCheck 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        engine: eng,
         forceRelogin,
         signServerUrl: signUrl,
+        nativeQqPath,
         onebotPort: obPort,
         listenPort: cfg.listenPort || 18765,
       }),
@@ -24000,16 +24443,42 @@ async function startQqbotManagedQrFlow({ forceRelogin = false, skipInstallCheck 
     renderQqbotManagedUI(data);
     refreshQqbotStatus();
     if (!data?.ok) {
-      showLogoToast(`启动扫码登录器失败：${data?.error || '未知错误'}`);
+      showLogoToast(`启动失败：${data?.error || '未知错误'}`);
+    } else if (eng === 'luckylillia') {
+      showLogoToast('原生 QQ 内核端已启动，点击「打开登录面板」即可扫码登录');
     } else {
       showLogoToast(forceRelogin ? '正在重新生成 QQ 扫码二维码…' : '内置 QQ 登录器已启动，请留意二维码');
     }
   } catch (err) {
-    showLogoToast(`启动扫码登录器失败：${err.message}`);
+    showLogoToast(`启动登录器失败：${err.message}`);
   }
 }
 
 function initQqbotManagedQrUI() {
+  $('btn-qqbot-engine-native')?.addEventListener('click', () => {
+    playChime('tab');
+    setSelectedQqbotEngine('luckylillia');
+  });
+  $('btn-qqbot-engine-lagrange')?.addEventListener('click', () => {
+    playChime('tab');
+    setSelectedQqbotEngine('lagrange');
+  });
+  $('btn-qqbot-discover')?.addEventListener('click', () => {
+    playChime('select');
+    discoverLocalQqbotEndpoints();
+  });
+  $('btn-qqbot-qr-webui')?.addEventListener('click', async () => {
+    playChime('select');
+    try {
+      await fetch('/api/open-external-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: qqbotLastWebuiUrl || 'http://127.0.0.1:3080' }),
+      });
+    } catch {
+      window.open(qqbotLastWebuiUrl || 'http://127.0.0.1:3080', '_blank', 'noopener');
+    }
+  });
   $('btn-qqbot-qr-start')?.addEventListener('click', () => {
     playChime('select');
     const isRefreshing = $('btn-qqbot-qr-start')?.textContent?.includes('刷新二维码');
@@ -24054,7 +24523,7 @@ function initQqbotManagedQrUI() {
 // ==================== 创作者名片、用户交流群与源码指纹（Block 5B） ====================
 window.__NEKOSTAGE_META__ = Object.freeze({
   project: 'NekoStage',
-  version: '1.1.0',
+  version: '1.1.1',
   author: 'ともこ',
   githubHandle: 'MaKaBaKaReGou',
   githubUrl: 'https://github.com/MaKaBaKaReGou',
@@ -24125,7 +24594,7 @@ const _NS_LUT_C = [109, 106, 111, 98, 108, 111, 107, 105, 38, 29, 40, 42, 96, 10
   } catch {}
 })();
 
-const CURRENT_CHANGELOG_VERSION = '1.1.0';
+const CURRENT_CHANGELOG_VERSION = '1.1.1';
 
 function syncChangelogUnreadDot() {
   const dot = $('changelog-unread-dot');
