@@ -6867,6 +6867,42 @@ html[data-ui-tone="light"] .stage-cg-close {
   animation: popSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.bond-pop-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bond-roster-chip {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(226, 234, 248, 0.84);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.bond-roster-chip:hover {
+  background: rgba(244, 155, 184, 0.16);
+  border-color: rgba(244, 155, 184, 0.38);
+  color: #fff;
+}
+
+.bond-roster-chip.active {
+  background: rgba(244, 155, 184, 0.24);
+  border-color: rgba(244, 155, 184, 0.62);
+  color: #ffdce8;
+}
+
 .bond-pop-head {
   display: flex;
   align-items: center;
@@ -21028,6 +21064,28 @@ body.onboarding-stage-lock:not(.has-open-drawer) #dialogue-box {
   border-color: rgba(226, 108, 148, 0.32);
   box-shadow: var(--stage-pop-shadow);
   color: var(--stage-pop-text);
+}
+
+.game-screen[data-stage-tone="light"] .bond-pop-roster {
+  border-bottom-color: rgba(24, 38, 68, 0.1);
+}
+
+.game-screen[data-stage-tone="light"] .bond-roster-chip {
+  background: rgba(24, 38, 68, 0.05);
+  border-color: rgba(24, 38, 68, 0.14);
+  color: rgba(28, 42, 70, 0.84);
+}
+
+.game-screen[data-stage-tone="light"] .bond-roster-chip:hover {
+  background: rgba(232, 92, 138, 0.1);
+  border-color: rgba(232, 92, 138, 0.36);
+  color: #a9325d;
+}
+
+.game-screen[data-stage-tone="light"] .bond-roster-chip.active {
+  background: rgba(232, 92, 138, 0.16);
+  border-color: rgba(232, 92, 138, 0.5);
+  color: #9e2752;
 }
 
 .game-screen[data-stage-tone="light"] .bond-pop-level {

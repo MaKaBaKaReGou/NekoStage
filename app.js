@@ -1091,6 +1091,7 @@ const els = {
   bondStageLabel: $('bond-stage-label'),
   bondScoreNum: $('bond-score-num'),
   bondPopover: $('bond-popover'),
+  bondPopRoster: $('bond-pop-roster'),
   bondPopName: $('bond-pop-name'),
   bondPopLevel: $('bond-pop-level'),
   bondBarFill: $('bond-bar-fill'),
@@ -3874,7 +3875,10 @@ function setCharBond(charId, { score, thought } = {}) {
   return entry;
 }
 
+let bondInspectCharId = '';
+
 function syncActiveCharBondMirror(animateDelta = 0) {
+  bondInspectCharId = '';
   const entry = getCharBond(state.activeCharId);
   state.bondScore = entry.score;
   state.bondThought = entry.thought;
@@ -3882,20 +3886,63 @@ function syncActiveCharBondMirror(animateDelta = 0) {
 }
 
 function renderBondHud(animateDelta = 0) {
-  const entry = getCharBond(state.activeCharId);
-  state.bondScore = entry.score;
-  state.bondThought = entry.thought;
+  const activeCid = state.activeCharId || 'nekostage-official';
+  const activeEntry = getCharBond(activeCid);
+  state.bondScore = activeEntry.score;
+  state.bondThought = activeEntry.thought;
+  const activeScore = clampBondScore(activeEntry.score, DEFAULT_STATE.bondScore);
+  const activeMeta = getBondMeta(activeScore);
+  if (els.bondHeartIcon) els.bondHeartIcon.textContent = activeMeta.icon || '♥';
+  if (els.bondStageLabel) els.bondStageLabel.textContent = activeMeta.label;
+  if (els.bondScoreNum) els.bondScoreNum.textContent = String(activeScore);
+  if (els.btnBondPill) els.btnBondPill.dataset.bondTone = activeMeta.tone;
+
+  const onstageIds = [...new Set((getCurrentOnstageCharIds() || []).filter(Boolean))];
+  if (!onstageIds.length) onstageIds.push(activeCid);
+  let inspectCid = activeCid;
+  if (onstageIds.length > 1) {
+    inspectCid = onstageIds.includes(bondInspectCharId) ? bondInspectCharId : activeCid;
+    if (els.bondPopRoster) {
+      els.bondPopRoster.classList.remove('hidden');
+      els.bondPopRoster.innerHTML = '';
+      onstageIds.forEach((cid) => {
+        const ch = state.characters.find((c) => c.id === cid);
+        const cEntry = getCharBond(cid);
+        const cScore = clampBondScore(cEntry.score, DEFAULT_STATE.bondScore);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `bond-roster-chip${cid === inspectCid ? ' active' : ''}`;
+        btn.dataset.charId = cid;
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', cid === inspectCid ? 'true' : 'false');
+        const label = (ch?.name || (cid === activeCid ? state.charName : '') || '角色').slice(0, 6);
+        btn.textContent = `${label} ${cScore}`;
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          bondInspectCharId = cid;
+          renderBondHud(0);
+          playChime('tab');
+        });
+        els.bondPopRoster.appendChild(btn);
+      });
+    }
+  } else {
+    bondInspectCharId = '';
+    if (els.bondPopRoster) {
+      els.bondPopRoster.classList.add('hidden');
+      els.bondPopRoster.innerHTML = '';
+    }
+  }
+
+  const entry = getCharBond(inspectCid);
+  const inspectChar = state.characters.find((c) => c.id === inspectCid);
   const score = clampBondScore(entry.score, DEFAULT_STATE.bondScore);
   const meta = getBondMeta(score);
   const pct = Math.max(0, Math.min(100, ((score - BOND_MIN) / (BOND_MAX - BOND_MIN)) * 100));
-  if (els.bondHeartIcon) els.bondHeartIcon.textContent = meta.icon || '♥';
-  if (els.bondStageLabel) els.bondStageLabel.textContent = meta.label;
-  if (els.bondScoreNum) els.bondScoreNum.textContent = String(score);
-  if (els.bondPopName) els.bondPopName.textContent = state.charName || '猫猫';
+  if (els.bondPopName) els.bondPopName.textContent = inspectChar?.name || state.charName || '猫猫';
   if (els.bondPopLevel) els.bondPopLevel.textContent = `${meta.lv} · ${meta.label} (${score})`;
   if (els.bondBarFill) els.bondBarFill.style.width = `${pct.toFixed(1)}%`;
   if (els.bondZoneDesc) els.bondZoneDesc.textContent = meta.shortDesc;
-  if (els.btnBondPill) els.btnBondPill.dataset.bondTone = meta.tone;
   if (els.bondPopover) els.bondPopover.dataset.bondTone = meta.tone;
   if (els.bondThoughtText) {
     const t = (entry.thought || DEFAULT_STATE.bondThought).trim();
@@ -9510,8 +9557,10 @@ async function requestGeneratedImage(prompt, overrides = {}, kind = 'cg') {
   return res.json();
 }
 
-async function handleAiVisualDirectives(parsed) {
+async function handleAiVisualDirectives(parsed, actorChar = null) {
   if (!parsed) return;
+  const targetChar = actorChar || getActiveCharacter();
+  const targetCharId = targetChar?.id || state.activeCharId || 'nekostage-official';
   // 1) 切换已有背景（带电影渐隐过渡与地点转场卡）
   if (parsed.switchVcBgRef && typeof resolveVideoCallBgByRef === 'function') {
     const matchedVc = resolveVideoCallBgByRef(parsed.switchVcBgRef);
@@ -9569,7 +9618,7 @@ async function handleAiVisualDirectives(parsed) {
     saveState();
   }
   if (parsed.moodUpdate) {
-    applyMoodUpdate(parsed.moodUpdate);
+    applyMoodUpdate(parsed.moodUpdate, targetCharId);
     saveState();
   }
   // AI 主动记小本本 & 日历重要标记
@@ -9593,7 +9642,7 @@ async function handleAiVisualDirectives(parsed) {
   }
   // AI 自主换装（优先应用给当前发言角色）
   if (parsed.outfitCmd) {
-    setCharOutfit(getActiveCharacter(), parsed.outfitCmd, { announce: true, logEvent: true, playSfx: true, byAi: true });
+    setCharOutfit(targetChar, parsed.outfitCmd, { announce: true, logEvent: true, playSfx: true, byAi: true });
   }
   // 兼容：若模型仍输出了进退场标签且已开启导演模式
   const dir = ensureDirectorState();
@@ -9614,7 +9663,7 @@ async function handleAiVisualDirectives(parsed) {
     }
   }
   if (parsed.incomingCall && typeof handleAiIncomingCallDirective === 'function') {
-    handleAiIncomingCallDirective(parsed.incomingCall, getActiveCharacter());
+    handleAiIncomingCallDirective(parsed.incomingCall, targetChar);
   }
 
   // 1.9) 若 AI 主动发出 [close_cg] 或 [cg_mode:]，先执行事件 CG 收起或形态切换
@@ -14180,7 +14229,7 @@ async function handleSend(userText, opts = {}) {
       }
       lastParsedForTools = parsed;
       lastToolActorChar = actorChar;
-      await handleAiVisualDirectives(parsed);
+      await handleAiVisualDirectives(parsed, actorChar);
 
       const actorBeats = (parsed.beats && parsed.beats.length
         ? parsed.beats
@@ -14213,7 +14262,7 @@ async function handleSend(userText, opts = {}) {
           content: b.text,
           ttsText: b.ttsText || '',
           reasoning: bIdx === 0 ? (finalReasoning || '') : '',
-          bondScoreAfter: state.bondScore,
+          bondScoreAfter: getCharBond(actorChar.id).score,
           moodDelta: bIdx === 0 ? (parsed.moodUpdate?.delta || 0) : 0,
           snapshot: { ...postActorSnap, currentEmotion: b.emotion || postActorSnap.currentEmotion },
         });
@@ -15970,6 +16019,7 @@ function bindEvents() {
     const willOpen = !uiIsOpen(els.bondPopover);
     closeStagePopovers({ immediate: willOpen });
     if (willOpen) {
+      bondInspectCharId = '';
       renderBondHud(false);
       uiReveal(els.bondPopover);
       els.btnBondPill.classList.add('open');

@@ -326,6 +326,7 @@
             <span id="bond-score-num" class="bond-score">18</span>
           </button>
           <div id="bond-popover" class="bond-popover hidden">
+            <div id="bond-pop-roster" class="bond-pop-roster hidden" role="tablist" aria-label="在场角色好感度切换"></div>
             <div class="bond-pop-head">
               <span id="bond-pop-name">猫猫</span>
               <span id="bond-pop-level" class="bond-pop-level">Lv.1 · 初识</span>
@@ -4235,6 +4236,7 @@
               <li><b>全局角色头像默认头部取景</b>：为角色库、上帝导演白名单、在场列表、角色切换、音视频通话等 9 处角色头像统一补齐 <code>object-position: center top</code>，解决竖版全身立绘作头像时误裁切到腰裙位置的问题。</li>
               <li><b>角色默认朝向、智能对向转向与环顾四周动作</b>：角色工坊新增「立绘默认朝向（正面直向 / 原图朝左 / 原图朝右）」与「预览转身」；多人同台入场按屏幕左右站位自动转向面向中央（气泡与名牌保持正向绝不镜像），新增第 23 套演出动作 <code>look_around</code>（往四周看左右张望）及 AI 剧情朝向指令 <code>[facing: left|right|away|toward:角色名|center]</code>（附平滑 2.5D 转身过渡动画）。</li>
               <li><b>原生 QQ 账号直连升级（原生内核 + 免托管探测）</b>：QQ 接入新增推荐「原生 QQ 内核（LuckyLillia）」自动识别本机官方 64 位桌面 QQ 稳定扫码直连，并新增「自动探测本机 QQ」一键免托管发现已运行的 LuckyLillia / NapCatQQ / Lagrange 端口；同步保留轻量免装 Lagrange 备选。</li>
+              <li><b>修复多人同回合好感度/指令归属并支持多角色同屏切换</b>：修复同一回合多位角色连续发言时第 2 位及后续角色的好感度、内心独白、换装与来电指令误归到首位发言人的问题，并同步修正 <code>bondScoreAfter</code> 按发言角色独立记录；好感度展开浮卡新增在场多角色一键切换条。</li>
             </ul>
           </div>
 
